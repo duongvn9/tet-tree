@@ -145,6 +145,7 @@ body:has(.wizard) .music-btn { display: none; } /* wizards fill the screen; musi
 .modal .lock { font-size: 22px; margin-top: 8px; }
 .modal h2 { font-size: 22px; line-height: 1.35; }
 .modal .sub { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+.copy-field { width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.25); color: var(--cream); font: inherit; font-size: 16px; text-align: center; user-select: all; -webkit-user-select: all; } /* 16px: iOS zooms into smaller inputs */
 .letter {
   width: 100%; max-height: 46svh; overflow: auto; margin: 6px 0 12px; padding: 14px 20px; border-radius: 18px; text-align: left;
   background: var(--paper) repeating-linear-gradient(transparent 0 31px, var(--rule) 31px 32px) local;

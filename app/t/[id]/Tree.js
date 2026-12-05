@@ -33,33 +33,12 @@ function flatSlots(spots, reach) {
   return picked;
 }
 
-// Copy text: the Clipboard API, then the older execCommand (still works in many in-app browsers that block the API).
-async function copyText(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    const t = Object.assign(document.createElement('textarea'), { value: text, readOnly: true });
-    t.style.cssText = 'position:fixed;top:0;opacity:0';
-    document.body.append(t);
-    t.select();
-    try {
-      return document.execCommand('copy');
-    } catch {
-      return false;
-    } finally {
-      t.remove();
-    }
-  }
-}
-
 export default function Tree({ tree, wishes, isOwner, signedIn, initialView, sent }) {
   const [view, setView] = useState(initialView);
   const [page, setPage] = useState(0);
   const [rot, setRot] = useState(0);
   const [open, setOpen] = useState(null);
   const [menu, setMenu] = useState(false);
-  const [manual, setManual] = useState(null); // a link to copy by hand when the browser blocks sharing and copying
   const [toast, setToast] = useState(sent ? 'Đã treo lời chúc lên cây! 🧧' : '');
   const drag = useRef({ active: false, moved: false, x: 0 });
   const pages = Math.max(1, Math.ceil(wishes.length / PER_PAGE));
@@ -80,7 +59,7 @@ export default function Tree({ tree, wishes, isOwner, signedIn, initialView, sen
   }, [toast]);
 
   useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && (setOpen(null), setMenu(false), setManual(null));
+    const onKey = (e) => e.key === 'Escape' && (setOpen(null), setMenu(false));
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
   }, []);
@@ -125,26 +104,16 @@ export default function Tree({ tree, wishes, isOwner, signedIn, initialView, sen
     history.replaceState(null, '', v === '2d' ? '?view=2d' : location.pathname);
   };
 
-  // Messenger, Facebook and Instagram open links in their own browsers, which often block the clipboard and prompt():
-  // the last resort is a box with the link for the visitor to copy by hand.
-  const copyLink = async () => {
+  const copy = async (text, msg) => {
     setMenu(false);
-    const url = `${location.origin}/t/${tree.id}`;
-    if (await copyText(url)) setToast('Đã copy link! Gửi cho bạn bè nhé 💌');
-    else setManual(url);
-  };
-  // Invite: the phone's share sheet where there is one, else copy the link.
-  const invite = async () => {
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: `Cây của ${tree.name}`, text: 'Treo lời chúc Tết lên cây của mình nhé!', url: `${location.origin}/t/${tree.id}` });
-        return;
-      } catch (e) {
-        if (e.name === 'AbortError') return; // closed the share sheet
-      }
+    try {
+      await navigator.clipboard.writeText(text);
+      setToast(msg);
+    } catch {
+      prompt('Copy link này:', text);
     }
-    copyLink();
   };
+  const shareLink = () => copy(`${location.origin}/t/${tree.id}`, 'Đã copy link! Gửi cho bạn bè nhé 💌');
 
   return (
     <div className="tree-page">
@@ -168,7 +137,7 @@ export default function Tree({ tree, wishes, isOwner, signedIn, initialView, sen
             </button>
             {menu && (
               <div className="menu">
-                <button onClick={copyLink} className="menu-edit"><LinkIcon /> Copy link chia sẻ</button>
+                <button onClick={shareLink} className="menu-edit"><LinkIcon /> Copy link chia sẻ</button>
                 {isOwner && <Link href={`/t/${tree.id}/edit`} className="menu-edit"><Pencil /> Chỉnh sửa cây</Link>}
                 {signedIn &&<Link href="/me">🌸 Cây của tôi</Link>}
                 <Link href="/create">✨ Tạo cây mới</Link>
@@ -219,7 +188,7 @@ export default function Tree({ tree, wishes, isOwner, signedIn, initialView, sen
           </span>
           <div className="actions">
             {isOwner ? (
-              <button className="btn btn-red" onClick={invite}>Mời bạn bè <LinkIcon /></button>
+              <button className="btn btn-red" onClick={shareLink}>Mời bạn bè <LinkIcon /></button>
             ) : (
               <>
                 <Link href={wishHref} className="btn btn-red">Gửi lời chúc <Arrow /></Link>
@@ -231,17 +200,6 @@ export default function Tree({ tree, wishes, isOwner, signedIn, initialView, sen
       </Scene>
 
       {toast && <div className="toast" role="status">{toast}</div>}
-
-      {manual && (
-        <div className="modal-backdrop" onClick={() => setManual(null)}>
-          <div className="modal" role="dialog" aria-modal="true" aria-label="Copy link" onClick={(e) => e.stopPropagation()}>
-            <button className="icon-btn bare close" onClick={() => setManual(null)} aria-label="Đóng">✕</button>
-            <h2>Gửi link này cho bạn bè</h2>
-            <p className="sub">Trình duyệt này không cho copy tự động. Nhấn giữ vào link, chọn Sao chép rồi dán vào tin nhắn nhé.</p>
-            <input className="copy-field" readOnly value={manual} ref={(el) => el?.select()} onFocus={(e) => e.target.select()} aria-label="Link cây" />
-          </div>
-        </div>
-      )}
 
       {open && (
         <div className="modal-backdrop" onClick={() => setOpen(null)}>

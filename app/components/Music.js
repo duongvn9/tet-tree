@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { asset } from '../../lib/asset';
 
 const OFF = 'music-off';
 
@@ -38,7 +39,7 @@ export default function Music() {
 
   return (
     <>
-      <audio ref={audio} src="/music/tet.m4a" loop preload="none" />
+      <audio ref={audio} src={asset('/music/tet.m4a')} loop preload="none" />
       <button type="button" className="icon-btn music-btn" onClick={toggle} aria-label={on ? 'Tắt nhạc' : 'Bật nhạc'} aria-pressed={on}>
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden>
           <path fillRule="evenodd" clipRule="evenodd" d={SPEAKER} />

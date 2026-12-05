@@ -20,6 +20,7 @@ export default function Three3D({ rot, build, onReady }) {
     let fixed;
     let env;
     let ro;
+    let io;
     let disposed = false;
     // renderer.dispose() frees none of these; without this every 2D/3D switch leaks GPU memory.
     const free = () =>
@@ -86,12 +87,16 @@ export default function Three3D({ rot, build, onReady }) {
         renderer.render(scene, camera);
       };
       renderer.setAnimationLoop(frame);
+      // Draw only while on screen (hidden tabs already pause requestAnimationFrame).
+      io = new IntersectionObserver(([e]) => renderer.setAnimationLoop(e.isIntersecting ? frame : null));
+      io.observe(el);
       requestAnimationFrame(() => !disposed && readyRef.current?.());
     })().catch(() => !disposed && readyRef.current?.()); // no WebGL etc.: still show the ornaments
     return () => {
       disposed = true;
       renderer?.setAnimationLoop(null);
       ro?.disconnect();
+      io?.disconnect();
       free();
       env?.dispose();
       renderer?.dispose();

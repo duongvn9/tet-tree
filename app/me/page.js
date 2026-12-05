@@ -12,10 +12,12 @@ export const metadata = { title: `Cây của tôi · ${BRAND}` };
 export default async function MyTrees() {
   const me = await getSession();
   if (!me) redirect('/create?next=/me');
-  const trees = await sql`SELECT t.id, t.name, t.style, count(w.id)::int AS wishes
-                          FROM trees t LEFT JOIN wishes w ON w.tree_id = t.id
-                          WHERE t.owner_uid = ${me.uid} GROUP BY t.id ORDER BY t.created_at DESC`;
-  const [user] = await sql`SELECT email, notify_wishes FROM users WHERE uid = ${me.uid}`;
+  const [trees, [user]] = await Promise.all([
+    sql`SELECT t.id, t.name, t.style, count(w.id)::int AS wishes
+        FROM trees t LEFT JOIN wishes w ON w.tree_id = t.id
+        WHERE t.owner_uid = ${me.uid} GROUP BY t.id ORDER BY t.created_at DESC`,
+    sql`SELECT email, notify_wishes FROM users WHERE uid = ${me.uid}`,
+  ]);
   return (
     <div className="me-page">
       <header className="wiz-head">

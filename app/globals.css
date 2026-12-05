@@ -162,9 +162,11 @@ body:has(.wizard) .music-btn { display: none; } /* wizards fill the screen; musi
 .wiz-body { width: 100%; max-width: 400px; flex: 1; display: flex; flex-direction: column; gap: 12px; }
 .wiz-body.wide { max-width: 520px; }
 .wiz-foot { width: 100%; max-width: 372px; position: sticky; bottom: 16px; margin-top: 18px; }
-.label { margin: 0; font-weight: 700; font-size: 15px; }
+.label { margin: 0; font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 6px; }
+.label-icon { width: 20px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip { padding: 8px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.1); border: 1px solid var(--line); color: var(--text); font-size: 14px; cursor: pointer; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.1); border: 1px solid var(--line); color: var(--text); font-size: 14px; cursor: pointer; }
+.chip-icon { width: 26px; margin: -4px 0; }
 .chip:hover { background: rgba(255, 255, 255, 0.16); }
 .paper {
   position: relative; padding: 16px 22px 14px; border-radius: 22px; background: var(--paper); color: var(--ink);
@@ -263,7 +265,6 @@ body:has(.wizard) .music-btn { display: none; } /* wizards fill the screen; musi
 .three3d { position: absolute; inset: 0 -10% -10%; /* SPILL in Three3D.js */ z-index: 2; pointer-events: none; filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.3)); }
 .three3d canvas { display: block; width: 100%; height: 100%; }
 img.three3d { width: 120%; height: 110%; } /* a replaced element does not stretch to its insets */
-.tree-art.painted div.three3d { visibility: hidden; } /* the model still runs underneath to place the ornaments */
 .credits { margin-top: 48px; text-align: center; font-size: 12px; color: var(--dim); }
 .credits a { color: var(--muted); }
 

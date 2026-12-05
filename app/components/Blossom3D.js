@@ -1,6 +1,8 @@
 'use client';
 import Three3D from './Three3D';
 import { TREE_STYLES } from '../catalog';
+import anchorsJson from './anchors.json';
+import { asset } from '../../lib/asset';
 
 // Procedural potted mai / đào. Two growth forms modelled on reference photos:
 //  bonsai (mai): short gnarled trunk with surface roots, long near-horizontal limbs, a wide dome; flowers and green buds on long stalks.
@@ -591,7 +593,7 @@ function stoneTexture(THREE, P) {
       map.needsUpdate = true;
       metal.needsUpdate = true;
     };
-    img.src = `/pots/${name}.webp`;
+    img.src = asset(`/pots/${name}.webp`);
   });
   return { map, metal, alpha: ac && new THREE.CanvasTexture(ac) };
 }
@@ -722,7 +724,7 @@ const buildFor = (s) =>
     const spots = [];
     while (spots.length < Math.min(MAX_ANCHORS, outer.length)) {
       const a = outer[cur];
-      spots.push([a.x, a.y, a.z]);
+      spots.push([a.x, a.y, a.z].map((v) => +v.toFixed(4)));
       let far = 0;
       outer.forEach((p, i) => {
         near[i] = Math.min(near[i], p.distanceToSquared(a));
@@ -731,6 +733,10 @@ const buildFor = (s) =>
       cur = far;
     }
     ANCHORS[s.id] = spots;
+    if (process.env.NODE_ENV !== 'production') {
+      window.__anchors = ANCHORS; // to regenerate anchors.json: copy(JSON.stringify(__anchors)) after every style was shown
+      if (JSON.stringify(spots) !== JSON.stringify(PRE[s.id])) console.warn(`[Blossom3D] anchors.json is stale for ${s.id}; regenerate it`);
+    }
 
     fixed.add(contactShadow(THREE, 0.75, FLOOR - 0.002));
 
@@ -779,6 +785,9 @@ const buildFor = (s) =>
   });
 
 const ANCHORS = {};
+// The same spots measured ahead of time (they depend only on the seeded growth), so the 2D view can place ornaments
+// without building the model at all.
+const PRE = anchorsJson;
 // Without WebGL there is no model to measure: spread the spots over a dome where crowns usually are.
 const DOME = Array.from({ length: MAX_ANCHORS }, (_, i) => {
   const y = 0.5 + ((0.5 + i * 0.7548776662) % 1) * 0.5;
@@ -787,7 +796,7 @@ const DOME = Array.from({ length: MAX_ANCHORS }, (_, i) => {
   return [Math.sin(a) * r, y, Math.cos(a) * r];
 });
 // [x, y, z] spots in the model's turning frame, filled once the model is built (after onReady).
-export const anchorsFor = (style) => ANCHORS[style] ?? DOME;
+export const anchorsFor = (style) => ANCHORS[style] ?? PRE[style] ?? DOME;
 
 // Every tree stands in its own style's pot (TREE_STYLES in catalog), also older trees saved with another pot.
 export default function Blossom3D({ style, rot, onReady }) {

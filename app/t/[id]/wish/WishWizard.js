@@ -30,16 +30,16 @@ export default function WishWizard({ tree }) {
       <div className="wiz-body">
         {step === 1 && (
           <>
-            <p className="label">💡 Gợi ý viết</p>
+            <p className="label"><Icon e="den-tron" className="label-icon" />Gợi ý viết</p>
             <div className="chips">
               {PROMPTS.map(([icon, label, text]) => (
                 <button key={label} type="button" className="chip" onClick={() => setMessage((m) => (m ? `${m}\n${text}` : text))}>
-                  {icon} {label}
+                  <Icon e={icon} className="chip-icon" />{label}
                 </button>
               ))}
             </div>
             <div className="paper">
-              <Icon e="🧧" className="stamp" />
+              <Icon e="tem-thu" className="stamp" />
               <p className="dear">Gửi {tree.name},</p>
               <textarea
                 aria-label="Lời chúc"

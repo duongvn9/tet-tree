@@ -8,6 +8,7 @@ import Scene from '../components/Scene';
 import TreeArt from '../components/TreeArt';
 import WizardHeader from '../components/WizardHeader';
 import Arrow from '../components/Arrow';
+import { asset } from '../../lib/asset';
 
 const STEPS = [null, 'Bạn tên là gì?', 'Chọn cây của bạn', 'Chọn phông nền'];
 
@@ -59,8 +60,8 @@ export default function CreateWizard({ initialStyle, initialName = '', tree, act
   useEffect(() => { thumbRow.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [styleI, sceneI, step]);
 
   const pick = [null, null,
-    { list: TREE_STYLES, index: styleI, set: setStyleI, label: 'Kiểu cây', img: (s) => `/trees/${s.id}.webp`, contain: true },
-    { list: SCENES, index: sceneI, set: setSceneI, label: 'Phông nền', img: (s) => `/scenes/${s.id}.webp` },
+    { list: TREE_STYLES, index: styleI, set: setStyleI, label: 'Kiểu cây', img: (s) => asset(`/trees/${s.id}.webp`), contain: true },
+    { list: SCENES, index: sceneI, set: setSceneI, label: 'Phông nền', img: (s) => asset(`/scenes/${s.id}.webp`) },
   ][step];
 
   return (

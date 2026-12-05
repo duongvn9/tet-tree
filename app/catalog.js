@@ -1,15 +1,19 @@
 // Working name until the domain is picked; used in page titles, the header and emails.
 export const BRAND = 'Cây Lời Chúc Tết';
 
-// Ornaments are pictures in public/icons named by the emoji's codepoints (Icon.js), stored as the emoji in wishes.ornament.
-// Mostly Fluent emoji (MIT); 🧨 and 福 (no emoji, the character itself) are licensed stock art.
+// Ornaments are pictures in public/icons (Icon.js), stored by key in wishes.ornament. The painted Tết set is keyed by slug
+// (art/ornaments, generated); 🧨 and 福 are licensed stock art in the same style. The Fluent emoji (MIT) offered before
+// left the list, but their pictures stay in public/icons so older wishes still show them.
 export const ORNAMENTS = [
-  ['🧧', 'Bao lì xì'], ['福', 'Chữ Phúc'], ['🏮', 'Đèn lồng đỏ'], ['🧨', 'Dây pháo'], ['🎆', 'Pháo hoa'], ['🎇', 'Pháo bông'], ['🎊', 'Quả cầu may mắn'],
-  ['🌸', 'Hoa đào'], ['🌼', 'Hoa mai'], ['🪷', 'Hoa sen'], ['🍀', 'Cỏ bốn lá'], ['🍊', 'Quả quýt'], ['🍉', 'Dưa hấu'],
-  ['🍑', 'Quả đào tiên'], ['🥭', 'Quả xoài'], ['🥥', 'Quả dừa'], ['🍌', 'Nải chuối'], ['🍬', 'Mứt kẹo'], ['🍵', 'Chén trà'],
-  ['🍚', 'Bát cơm đầy'], ['🧋', 'Trà sữa'], ['🐐', 'Dê Đinh Mùi'], ['🐴', 'Ngựa Bính Ngọ'], ['🐉', 'Rồng vàng'], ['🐟', 'Cá chép'],
-  ['🎏', 'Cờ cá chép'], ['🪭', 'Quạt giấy'], ['🪙', 'Đồng xu vàng'], ['💰', 'Túi tiền'], ['🎐', 'Chuông gió'], ['🥢', 'Đôi đũa'],
-  ['🎁', 'Hộp quà'], ['🔔', 'Chuông vàng'], ['💌', 'Thư tay'], ['❤️', 'Trái tim'], ['⭐', 'Ngôi sao'], ['✨', 'Lấp lánh'],
+  ['福', 'Chữ Phúc'], ['loc', 'Chữ Lộc'], ['tho', 'Chữ Thọ'], ['an', 'Chữ An'], ['tai', 'Chữ Tài'], ['phat', 'Chữ Phát'],
+  ['phuc-viet', 'Phúc'], ['loc-viet', 'Lộc'], ['tho-viet', 'Thọ'], ['xuan-2027', 'Xuân Đinh Mùi'], ['li-xi-mai', 'Lì xì hoa mai'], ['li-xi-de', 'Lì xì con dê'],
+  ['an-khang', 'An Khang Thịnh Vượng'], ['van-su', 'Vạn Sự Như Ý'], ['tan-tai', 'Tấn Tài Tấn Lộc'], ['suc-khoe', 'Sức Khỏe Dồi Dào'], ['tien-vo', 'Tiền Vô Như Nước'], ['binh-an', 'Tết Bình An'],
+  ['den-tron', 'Đèn lồng đỏ'], ['den-hoi-an', 'Đèn Hội An'], ['den-ong-sao', 'Đèn ông sao'], ['den-cung-dinh', 'Đèn cung đình'], ['🧨', 'Dây pháo'], ['nut-that', 'Nút thắt may mắn'],
+  ['xau-tien', 'Xâu tiền xu'], ['thoi-vang', 'Thỏi vàng'], ['tui-gam', 'Túi gấm'], ['hu-vang', 'Hũ vàng'], ['ho-lo', 'Hồ lô vàng'], ['thuyen-vang', 'Thuận buồm xuôi gió'],
+  ['qua-cau', 'Quả cầu may mắn'], ['chuong', 'Chuông vàng'], ['quat', 'Quạt hoa mai'], ['cuon-thu', 'Thư chúc Tết'], ['dau-lan', 'Đầu lân'], ['trong-lan', 'Trống lân'],
+  ['ca-chep', 'Cá chép vàng'], ['de-vang', 'Dê vàng'], ['ngua-vang', 'Ngựa vàng'], ['sen-vang', 'Hoa sen vàng'], ['bong-mai', 'Hoa mai'], ['bong-dao', 'Hoa đào'],
+  ['banh-chung', 'Bánh chưng'], ['banh-tet', 'Bánh tét'], ['dua-hau', 'Dưa hấu'], ['qua-dua', 'Quả dứa'], ['qua-luu', 'Quả lựu'], ['hop-mut', 'Hộp mứt'],
+  ['non-la', 'Nón lá'], ['ao-dai', 'Áo dài'],
 ].map(([emoji, name]) => ({ emoji, name }));
 
 // 3D look per style lives in components/Blossom3D.js; `light` is the swatch colour, `pot` the pot it always stands in
@@ -35,11 +39,12 @@ export const SCENES = [
   { id: 'bagian', name: 'Nhà ba gian', fb: ['#9a8378', '#d97e59'] },
 ];
 
+// Writing prompts [ornament picture key, chip label, text added to the letter].
 export const PROMPTS = [
-  ['🧧', 'Chúc năm mới', 'Năm mới chúc bạn '],
-  ['🌸', 'Kỷ niệm năm qua', 'Kỷ niệm đẹp nhất năm qua của mình với bạn là '],
-  ['🍀', 'Điều ước đầu xuân', 'Điều mình mong nhất cho bạn năm Đinh Mùi là '],
-  ['💌', 'Điều chưa từng nói', 'Có một điều mình chưa từng nói với bạn: '],
-  ['🙏', 'Cảm ơn bạn', 'Cảm ơn bạn vì '],
-  ['🎆', 'Hẹn năm mới', 'Năm mới mình hẹn bạn cùng '],
+  ['li-xi-mai', 'Chúc năm mới', 'Năm mới chúc bạn '],
+  ['bong-dao', 'Kỷ niệm năm qua', 'Kỷ niệm đẹp nhất năm qua của mình với bạn là '],
+  ['den-ong-sao', 'Điều ước đầu xuân', 'Điều mình mong nhất cho bạn năm Đinh Mùi là '],
+  ['cuon-thu', 'Điều chưa từng nói', 'Có một điều mình chưa từng nói với bạn: '],
+  ['cam-on', 'Cảm ơn bạn', 'Cảm ơn bạn vì '],
+  ['xuan-2027', 'Hẹn năm mới', 'Năm mới mình hẹn bạn cùng '],
 ];

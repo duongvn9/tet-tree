@@ -7,7 +7,7 @@ import Arrow from './components/Arrow';
 import { getSession } from '../lib/session';
 
 // Sample ornaments [emoji, top %, left %] placed on the mai crown.
-const SAMPLE = [['🧧', 40, 32], ['🏮', 30, 58], ['🍊', 52, 46], ['🪙', 46, 68]];
+const SAMPLE = [['li-xi-mai', 40, 32], ['den-tron', 30, 58], ['福', 52, 46], ['thoi-vang', 46, 68]];
 
 export default async function Home() {
   const me = await getSession();

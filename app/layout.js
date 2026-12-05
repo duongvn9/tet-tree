@@ -1,6 +1,7 @@
 import { Plus_Jakarta_Sans, Patrick_Hand } from 'next/font/google';
 import './globals.css';
 import { BRAND } from './catalog';
+import Music from './components/Music';
 
 const sans = Plus_Jakarta_Sans({ subsets: ['latin', 'vietnamese'], variable: '--font-sans' });
 const hand = Patrick_Hand({ weight: '400', subsets: ['latin', 'vietnamese'], variable: '--font-hand' });
@@ -13,7 +14,7 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="vi" className={`${sans.variable} ${hand.variable}`}>
-      <body>{children}</body>
+      <body>{children}<Music /></body>
     </html>
   );
 }

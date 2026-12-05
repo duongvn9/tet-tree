@@ -6,7 +6,7 @@ import { after } from 'next/server';
 import sql from '../lib/db';
 import { notifyOwner } from '../lib/mail';
 import { clearSession, getSession, setSession, unsubscribeUid, verifyFirebaseToken } from '../lib/session';
-import { ORNAMENTS, SCENES, TOPPERS, TREE_STYLES } from './catalog';
+import { ORNAMENTS, POTS, SCENES, TREE_STYLES } from './catalog';
 
 const clean = (v, max) => String(v ?? '').trim().slice(0, max);
 const oneOf = (list, v) => (list.includes(v) ? v : list[0]);
@@ -35,11 +35,7 @@ function treeFields(formData) {
   const name = clean(formData.get('name'), 30);
   if (!name) return null;
   const style = oneOf(TREE_STYLES.map((s) => s.id), formData.get('style'));
-  // Snowmen wear two charms (ornaments, "left,right") on their arms instead of a topper; same column.
-  const charms = ORNAMENTS.map((o) => o.emoji);
-  const topper = style === 'snowman'
-    ? [0, 1].map((i) => oneOf(charms, String(formData.get('topper') ?? '').split(',')[i])).join(',')
-    : oneOf(TOPPERS, formData.get('topper'));
+  const topper = oneOf(POTS.map((p) => p.id), formData.get('topper')); // the pot
   const scene = oneOf(SCENES.map((s) => s.id), formData.get('scene'));
   return { name, style, topper, scene };
 }
@@ -55,7 +51,7 @@ export async function createTree(formData) {
   redirect(`/t/${id}`);
 }
 
-// Same link, new look: only the signed-in owner can change name, tree, topper/charms and scene. Wishes stay.
+// Same link, new look: only the signed-in owner can change name, tree, pot and scene. Wishes stay.
 export async function updateTree(id, formData) {
   const me = await getSession();
   const t = treeFields(formData);

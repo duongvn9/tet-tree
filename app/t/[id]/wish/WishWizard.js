@@ -39,7 +39,7 @@ export default function WishWizard({ tree }) {
               ))}
             </div>
             <div className="paper">
-              <Icon e="🎄" className="stamp" />
+              <Icon e="🧧" className="stamp" />
               <p className="dear">Gửi {tree.name},</p>
               <textarea
                 aria-label="Lời chúc"
@@ -63,7 +63,7 @@ export default function WishWizard({ tree }) {
         {step === 2 && (
           <>
             <div className="orn-preview">
-              <TreeArt style={tree.style} topper={tree.topper} rot={0} three className="mini">
+              <TreeArt style={tree.style} pot={tree.topper} rot={0} className="mini">
                 <span className="orn static" style={{ top: '55%', left: '50%' }}><Icon e={ornament.emoji} className="e" /></span>
               </TreeArt>
               <Icon e={ornament.emoji} className="orn-big" />
@@ -84,7 +84,7 @@ export default function WishWizard({ tree }) {
 
         {step === 3 && (
           <>
-            <span className="to-chip">🎄 Đến cây của {tree.name}</span>
+            <span className="to-chip">🌸 Đến cây của {tree.name}</span>
             <div className="paper">
               <Icon e={ornament.emoji} className="stamp big-stamp" />
               <p className="dear">Gửi {tree.name},</p>
@@ -101,7 +101,7 @@ export default function WishWizard({ tree }) {
             <label className="toggle-row">
               <span>
                 <strong>Cho mọi người đọc</strong>
-                <small>{isPublic ? 'Ai mở cây cũng đọc được thư này.' : `Chỉ ${tree.name} đọc được, từ ngày 25/12.`}</small>
+                <small>{isPublic ? 'Ai mở cây cũng đọc được thư này.' : `Chỉ ${tree.name} đọc được, từ giao thừa (00:00 mùng 1 Tết).`}</small>
               </span>
               <input type="checkbox" className="switch" checked={isPublic} onChange={(e) => setPublic(e.target.checked)} />
             </label>

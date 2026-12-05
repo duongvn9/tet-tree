@@ -1,5 +1,5 @@
 {
-  "name": "christmas-tree",
+  "name": "tet-tree",
   "private": true,
   "scripts": {
     "dev": "next dev",

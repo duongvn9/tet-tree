@@ -1,31 +1,32 @@
 import Link from 'next/link';
-import { TREE_STYLES } from './catalog';
+import { BRAND, TREE_STYLES } from './catalog';
 import Scene from './components/Scene';
 import TreeArt from './components/TreeArt';
 import Icon from './components/Icon';
 import Arrow from './components/Arrow';
 import { getSession } from '../lib/session';
 
-const SAMPLE = [['svg:reindeer', 52, 30], ['svg:ornament-red', 60, 26], ['svg:gingerbread-man', 48, 66], ['svg:jingle-bell', 68, 70]];
+// Sample ornaments [emoji, top %, left %] placed on the mai crown.
+const SAMPLE = [['🧧', 40, 32], ['🏮', 30, 58], ['🍊', 52, 46], ['🪙', 46, 68]];
 
 export default async function Home() {
   const me = await getSession();
   return (
     <div className="home">
       <header className="home-head">
-        <Link href="/" className="brand"><Icon e="🎄" className="brand-icon" /> <span>Cây Lời Chúc</span></Link>
+        <Link href="/" className="brand"><Icon e="🌸" className="brand-icon" /> <span>{BRAND}</span></Link>
         <Link href={me ? '/me' : '/create?next=/me'} className="head-link">
           {me?.picture && <img src={me.picture} alt="" className="me-avatar sm" referrerPolicy="no-referrer" />}
           {me ? 'Cây của tôi' : 'Đăng nhập'}
         </Link>
       </header>
       <section className="hero">
-        <span className="badge">✦ Cây lời chúc · Mở thư ngày 25/12</span>
-        <h1>Tạo cây thông Giáng Sinh ảo miễn phí</h1>
-        <p className="lead">Trang trí cây thông của bạn, chia sẻ link và nhận lời chúc từ bạn bè dưới dạng món trang trí. Mở thư vào đêm Giáng Sinh.</p>
+        <span className="badge">✦ Cây lời chúc · Mở thư lúc giao thừa</span>
+        <h1>Tạo cây mai, cây đào ngày Tết miễn phí</h1>
+        <p className="lead">Chọn cây mai hay cây đào của bạn, chia sẻ link và nhận lời chúc năm mới từ bạn bè dưới dạng món treo. Mở thư lúc giao thừa.</p>
         <div className="hero-preview">
-          <Scene scene="pines">
-            <TreeArt style="forest" topper="⭐" rot={0} three className="preview-tree">
+          <Scene scene="spring">
+            <TreeArt style="mai" pot="lam" rot={0} className="preview-tree">
               {SAMPLE.map(([e, top, left]) => (
                 <span key={e} className="orn static" style={{ top: `${top}%`, left: `${left}%` }}><Icon e={e} className="e" /></span>
               ))}
@@ -45,15 +46,14 @@ export default async function Home() {
       <section className="how">
         <h2>Cách hoạt động</h2>
         <ol>
-          <li><b>1</b> Tạo cây: đặt tên, chọn kiểu cây, đỉnh cây và phông nền.</li>
+          <li><b>1</b> Tạo cây: đặt tên, chọn cây mai hay đào, chọn chậu và phông nền.</li>
           <li><b>2</b> Gửi link cho bạn bè qua Messenger, Zalo, Instagram…</li>
-          <li><b>3</b> Bạn bè viết lời chúc và treo một món trang trí lên cây.</li>
-          <li><b>4</b> Đêm 25/12, mở cây và đọc tất cả lời chúc riêng tư.</li>
+          <li><b>3</b> Bạn bè viết lời chúc và treo một món lên cây: bao lì xì, đèn lồng, quả quýt…</li>
+          <li><b>4</b> Giao thừa, mở cây và đọc tất cả lời chúc riêng tư.</li>
         </ol>
       </section>
       <footer className="credits">
-        Mô hình người tuyết 3D: <a href="https://sketchfab.com/3d-models/snowman-low-poly-1390c6cae6b34933a06a88502e284236">“Snowman - Low Poly”</a> của Bharad,{' '}
-        <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Icon: Microsoft Fluent Emoji (MIT), <a href="https://github.com/kangchainx/github-christmas-kit">GitHub Christmas Kit</a> (MIT).
+        Icon: <a href="https://github.com/microsoft/fluentui-emoji">Microsoft Fluent Emoji</a> (MIT).
       </footer>
     </div>
   );

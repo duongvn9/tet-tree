@@ -2,13 +2,13 @@ import { notFound } from 'next/navigation';
 import sql from '../../../lib/db';
 import { getSession } from '../../../lib/session';
 import { canRead } from '../../../lib/privacy.mjs';
-import { ornamentOf } from '../../catalog';
+import { BRAND } from '../../catalog';
 import Tree from './Tree';
 
 export async function generateMetadata({ params }) {
   const { id } = await params;
   const [tree] = await sql`SELECT name FROM trees WHERE id = ${id}`;
-  return { title: tree ? `Cây của ${tree.name} · Cây Lời Chúc` : 'Không tìm thấy cây' };
+  return { title: tree ? `Cây của ${tree.name} · ${BRAND}` : 'Không tìm thấy cây' };
 }
 
 export default async function TreePage({ params, searchParams }) {
@@ -23,7 +23,7 @@ export default async function TreePage({ params, searchParams }) {
   const wishes = rows.map((w) => ({
     id: w.id,
     author: w.author,
-    ornament: ornamentOf(w.ornament),
+    ornament: w.ornament,
     message: canRead(w, isOwner, tree.created_at) ? w.message : null,
   }));
   return (

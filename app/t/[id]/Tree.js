@@ -7,36 +7,30 @@ import Icon from '../../components/Icon';
 import Pencil from '../../components/Pencil';
 import LinkIcon from '../../components/LinkIcon';
 import Arrow from '../../components/Arrow';
+import { anchorsFor } from '../../components/Blossom3D';
 
 const PER_PAGE = 12;
-// Shapes in % of the art box. halfAt(top) = half-width (% of box width) of the silhouette at that height (% of box height).
-// Cone (see TreeArt): apex top 10%, base top 87.5%, base half-width 45%.
-const halfCone = (top) => Math.max(0, ((top - 10) / 77.5) * 45);
-// Snowman (see Snowman3D framing): head, middle and bottom balls as [center top %, radius in % of box height], box is 3:4.
-const BALLS = [[34, 10], [54, 12], [77, 19.5]];
-const halfSnowman = (top) => Math.max(...BALLS.map(([cy, r]) => Math.sqrt(Math.max(0, r * r - (top - cy) ** 2)) / 0.75));
+// Hanging spots come from the model (Blossom3D anchorsFor, world units). Three3D frames the 3:4 box as world y 1.175 (top)
+// .. -0.075 and x ±0.46875; turning by rot is three.js's rotation.y. z is depth, -1 back .. 1 front.
+function toBox([x, y, z], rot, reach) {
+  const c = Math.cos(rot);
+  const s = Math.sin(rot);
+  return { top: ((1.175 - y) / 1.25) * 100, left: 50 + ((x * c + z * s) / 0.9375) * 100, z: (z * c - x * s) / reach };
+}
 
-const slots = (rows, halfAt, spread) =>
-  rows.flatMap(([top, n]) => {
-    const half = halfAt(top) * spread;
-    return Array.from({ length: n }, (_, k) => ({ top, left: n === 1 ? 50 : 50 - half + (2 * half * k) / (n - 1), z: 1 }));
-  });
-
-const SHAPES = {
-  // 2D slots: 12 per page in rows of 1, 3, 4, 4. top3d maps f∈[0,1) to a height on the surface.
-  tree: { halfAt: halfCone, slots: slots([[30, 1], [47, 3], [63, 4], [78, 4]], halfCone, 0.72), top3d: (f) => 10 + (0.2 + f * 0.72) * 77.5 },
-  snowman: {
-    halfAt: halfSnowman,
-    slots: slots([[52, 2], [63, 3], [75, 4], [87, 3]], halfSnowman, 0.95), // 2D keeps the face clear
-    top3d: (f) => (f < 0.15 ? 30 + (f / 0.15) * 8 : 48 + ((f - 0.15) / 0.85) * 42), // 15% on the head, rest on the body
-  },
-};
-
-// 3D: ornament i on the surface, height/angle from the 2D R2 sequence so they spread evenly; z is depth (-1 back .. 1 front).
-function onSurface(shape, i, rot) {
-  const top = shape.top3d((0.5 + (i + 1) * 0.7548776662) % 1);
-  const a = ((0.5 + (i + 1) * 0.569840291) % 1) * 2 * Math.PI + rot;
-  return { top, left: 50 + Math.sin(a) * shape.halfAt(top) * 0.95, z: Math.cos(a) };
+// 2D: the still front view. Spots facing the viewer, picked farthest-first on screen so one page spreads over the crown.
+function flatSlots(spots, reach) {
+  const front = spots.map((p) => toBox(p, 0, reach)).filter((p) => p.z > 0);
+  const near = front.map(() => Infinity);
+  const picked = [];
+  let cur = 0;
+  while (picked.length < Math.min(PER_PAGE, front.length)) {
+    const a = front[cur];
+    picked.push(a);
+    front.forEach((p, i) => { near[i] = Math.min(near[i], (p.left - a.left) ** 2 + ((p.top - a.top) * 1.33) ** 2); });
+    cur = near.indexOf(Math.max(...near));
+  }
+  return picked;
 }
 
 export default function Tree({ tree, wishes, isOwner, signedIn, initialView, sent }) {
@@ -45,13 +39,15 @@ export default function Tree({ tree, wishes, isOwner, signedIn, initialView, sen
   const [rot, setRot] = useState(0);
   const [open, setOpen] = useState(null);
   const [menu, setMenu] = useState(false);
-  const [toast, setToast] = useState(sent ? 'Đã treo lời chúc lên cây! 🎄' : '');
+  const [toast, setToast] = useState(sent ? 'Đã treo lời chúc lên cây! 🧧' : '');
   const drag = useRef({ active: false, moved: false, x: 0 });
   const pages = Math.max(1, Math.ceil(wishes.length / PER_PAGE));
   const shown = view === '2d' ? wishes.slice(page * PER_PAGE, (page + 1) * PER_PAGE) : wishes;
   const wishHref = `/t/${tree.id}/wish`;
-  const isSnowman = tree.style === "snowman";
-  const shape = SHAPES[isSnowman ? "snowman" : "tree"];
+  const [, setBuilt] = useState(null); // re-read the spots once the model is built
+  const spots = anchorsFor(tree.style, tree.topper);
+  const reach = Math.max(...spots.map(([x, , z]) => Math.hypot(x, z)));
+  const slots = flatSlots(spots, reach);
 
   useEffect(() => {
     if (sent) history.replaceState(null, '', location.pathname + location.search.replace(/[?&]sent=1/, ''));
@@ -127,7 +123,7 @@ export default function Tree({ tree, wishes, isOwner, signedIn, initialView, sen
           <div className="topbar-l">
             <Link href="/" className="icon-btn bare" aria-label="Trang chủ"><Arrow dir="left" /></Link>
             <div className="owner-pill">
-              <span className="avatar" aria-hidden><Icon e="🎄" /></span>
+              <span className="avatar" aria-hidden><Icon e="🌸" /></span>
               <span className="nm">{tree.name}</span>
               <span className="count" aria-label={`${wishes.length} lời chúc`}>💌 {wishes.length}</span>
             </div>
@@ -144,7 +140,7 @@ export default function Tree({ tree, wishes, isOwner, signedIn, initialView, sen
               <div className="menu">
                 <button onClick={shareLink} className="menu-edit"><LinkIcon /> Copy link chia sẻ</button>
                 {isOwner && <Link href={`/t/${tree.id}/edit`} className="menu-edit"><Pencil /> Chỉnh sửa cây</Link>}
-                {signedIn &&<Link href="/me">🎄 Cây của tôi</Link>}
+                {signedIn &&<Link href="/me">🌸 Cây của tôi</Link>}
                 <Link href="/create">✨ Tạo cây mới</Link>
               </div>
             )}
@@ -157,9 +153,9 @@ export default function Tree({ tree, wishes, isOwner, signedIn, initialView, sen
         </div>
 
         <div className={`stage v${view}`} onPointerDown={onPointerDown}>
-          <TreeArt style={tree.style} topper={tree.topper} rot={view === "3d" ? rot : 0} three={view === "3d"}>
+          <TreeArt style={tree.style} pot={tree.topper} rot={view === '3d' ? rot : 0} onReady={setBuilt}>
             {shown.map((w, i) => {
-              const p = view === "2d" ? shape.slots[i] : onSurface(shape, i, rot);
+              const p = view === '2d' ? slots[i] : toBox(spots[i % spots.length], rot, reach);
               return (
                 <button
                   key={w.id}
@@ -197,7 +193,7 @@ export default function Tree({ tree, wishes, isOwner, signedIn, initialView, sen
             ) : (
               <>
                 <Link href={wishHref} className="btn btn-red">Gửi lời chúc <Arrow /></Link>
-                <Link href="/create" className="btn btn-dark">🎄 Tạo cây</Link>
+                <Link href="/create" className="btn btn-dark">🌼 Tạo cây</Link>
               </>
             )}
           </div>
@@ -217,8 +213,8 @@ export default function Tree({ tree, wishes, isOwner, signedIn, initialView, sen
             ) : (
               <>
                 <div className="lock" aria-hidden>🔒</div>
-                <h2>{isOwner ? 'Thư sẽ mở vào ngày 25/12' : `Chỉ ${tree.name} đọc được`}</h2>
-                <p className="sub">{isOwner ? 'Quay lại vào đêm Giáng Sinh để đọc nhé.' : 'Người viết để thư này ở chế độ riêng tư.'}</p>
+                <h2>{isOwner ? 'Thư sẽ mở lúc giao thừa' : `Chỉ ${tree.name} đọc được`}</h2>
+                <p className="sub">{isOwner ? 'Quay lại lúc 00:00 mùng 1 Tết để đọc nhé.' : 'Người viết để thư này ở chế độ riêng tư.'}</p>
               </>
             )}
             {!isOwner && <Link href={wishHref} className="btn btn-red btn-block">Gửi lời chúc của bạn</Link>}

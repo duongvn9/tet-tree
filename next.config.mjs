@@ -3,6 +3,6 @@ const cache = [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-whil
 
 export default {
   async headers() {
-    return ['bg', 'icons', 'models', 'music', 'ornaments', 'scenes', 'toppers', 'trees'].map((dir) => ({ source: `/${dir}/:path*`, headers: cache }));
+    return ['icons', 'music', 'pots', 'scenes'].map((dir) => ({ source: `/${dir}/:path*`, headers: cache }));
   },
 };

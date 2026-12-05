@@ -3,8 +3,9 @@ import sql from '../../../../lib/db';
 import { getSession } from '../../../../lib/session';
 import { updateTree } from '../../../actions';
 import CreateWizard from '../../../create/CreateWizard';
+import { BRAND } from '../../../catalog';
 
-export const metadata = { title: 'Sửa cây · Cây Lời Chúc' };
+export const metadata = { title: `Sửa cây · ${BRAND}` };
 
 // Owner-only: the create wizard prefilled with the tree; saving keeps the same link and all wishes.
 export default async function EditTreePage({ params }) {

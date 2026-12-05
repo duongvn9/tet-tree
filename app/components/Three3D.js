@@ -1,9 +1,9 @@
 'use client';
 import { useEffect, useRef } from 'react';
 
-// Shared three.js stage for the 3D tree styles. In the 3:4 art box the camera frames world y -0.075..1.175,
-// so world y maps to box top% = (1.175 - y) / 1.25 * 100. Tree.js's ornament profiles rely on this.
-// The canvas overflows the box by SPILL below and on each side (see .three3d in globals.css) so the train's track fits.
+// Shared three.js stage for the 3D trees. In the 3:4 art box the camera frames world y -0.075..1.175,
+// so world y maps to box top% = (1.175 - y) / 1.25 * 100. Tree.js places ornaments with this mapping.
+// The canvas overflows the box by SPILL below and on each side (see .three3d in globals.css) so wide crowns and the pot shadow fit.
 const SPILL = 0.1;
 // build(THREE, pivot, fixed, env) adds the model to pivot (turns with rot) or fixed (does not), and may return tick(t).
 // onReady fires once the first frame is on screen (TreeArt keeps ornaments hidden until then).
@@ -36,7 +36,7 @@ export default function Three3D({ rot, build, onReady }) {
       if (disposed) return;
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
       renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-      // Reflection map for glossy parts (the train); materials opt in via envMap, so the tree and snowman look unchanged.
+      // Reflection map for glossy parts (the pots); materials opt in via envMap.
       const pmrem = new THREE.PMREMGenerator(renderer);
       const room = new RoomEnvironment();
       env = pmrem.fromScene(room, 0.04).texture;
@@ -51,7 +51,7 @@ export default function Three3D({ rot, build, onReady }) {
       el.appendChild(renderer.domElement);
 
       const scene = new THREE.Scene();
-      scene.add(new THREE.HemisphereLight(0xffffff, 0x5a7090, 2.4));
+      scene.add(new THREE.HemisphereLight(0xfff6ea, 0x8a6a52, 2.4));
       const sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
       sun.position.set(2, 4, 5);
       scene.add(sun);

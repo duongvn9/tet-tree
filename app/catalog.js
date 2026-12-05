@@ -1,88 +1,51 @@
-// SVG ornaments from kangchainx/github-christmas-kit (MIT, public/ornaments/LICENSE). Stored as 'svg:<file>' in wishes.ornament; old emoji values are mapped by ornamentOf.
-const KIT = [
-  ['ornament-red', 'Châu đỏ lấp lánh'], ['ornament-blue', 'Châu xanh lấp lánh'], ['ornament-gold', 'Châu vàng'], ['ornament-green', 'Châu xanh lá'],
-  ['ornament-purple', 'Châu tím'], ['ornament-ball', 'Quả châu'], ['christmas-star', 'Sao Giáng Sinh'], ['snowflake', 'Bông tuyết xinh'],
-  ['jingle-bell', 'Chuông vàng'], ['jingle-bells', 'Đôi chuông'], ['candy-cane', 'Kẹo gậy'], ['lollipop', 'Kẹo mút'],
-  ['gingerbread-man', 'Người bánh gừng'], ['christmas-cookie', 'Bánh quy'], ['snowman', 'Người tuyết vui'], ['santa-face', 'Mặt ông già Noel'],
-  ['santa-hat', 'Mũ Noel'], ['emoji-santa-hat', 'Mặt cười đội mũ Noel'], ['elf-hat', 'Mũ yêu tinh'], ['reindeer', 'Tuần lộc nhỏ'],
-  ['sleigh', 'Xe trượt tuyết'], ['red-stocking', 'Tất đỏ'], ['mittens', 'Đôi găng'], ['gift-box', 'Hộp quà xinh'],
-  ['christmas-bow', 'Nơ Giáng Sinh'], ['christmas-cracker', 'Pháo giấy'], ['holiday-heart', 'Trái tim Noel'], ['holly-branch', 'Cành nhựa ruồi'],
-  ['mistletoe', 'Tầm gửi'], ['poinsettia', 'Hoa trạng nguyên'], ['wreath', 'Vòng nguyệt quế'], ['christmas-tree', 'Cây thông nhỏ'],
-  ['christmas-lights', 'Dây đèn'], ['candle', 'Nến'], ['hot-chocolate', 'Sô-cô-la nóng'], ['snow-globe', 'Quả cầu tuyết'],
-  ['snowy-house', 'Nhà phủ tuyết'], ['fireplace', 'Lò sưởi'], ['campfire', 'Lửa trại'], ['yule-log', 'Bánh khúc cây'],
-  ['advent-calendar', 'Lịch Mùa Vọng'], ['carolers', 'Nhóm hát mừng'], ['magic-wand', 'Đũa phép'],
-].map(([file, name]) => ({ emoji: `svg:${file}`, name }));
+// Working name until the domain is picked; used in page titles, the header and emails.
+export const BRAND = 'Cây Lời Chúc Tết';
 
-export const ORNAMENTS = KIT;
+// Ornaments are pictures in public/icons named by the emoji's codepoints (Icon.js), stored as the emoji in wishes.ornament.
+// Mostly Fluent emoji (MIT); 🧨 and 福 (no emoji, the character itself) are licensed stock art.
+export const ORNAMENTS = [
+  ['🧧', 'Bao lì xì'], ['福', 'Chữ Phúc'], ['🏮', 'Đèn lồng đỏ'], ['🧨', 'Dây pháo'], ['🎆', 'Pháo hoa'], ['🎇', 'Pháo bông'], ['🎊', 'Quả cầu may mắn'],
+  ['🌸', 'Hoa đào'], ['🌼', 'Hoa mai'], ['🪷', 'Hoa sen'], ['🍀', 'Cỏ bốn lá'], ['🍊', 'Quả quýt'], ['🍉', 'Dưa hấu'],
+  ['🍑', 'Quả đào tiên'], ['🥭', 'Quả xoài'], ['🥥', 'Quả dừa'], ['🍌', 'Nải chuối'], ['🍬', 'Mứt kẹo'], ['🍵', 'Chén trà'],
+  ['🍚', 'Bát cơm đầy'], ['🧋', 'Trà sữa'], ['🐐', 'Dê Đinh Mùi'], ['🐴', 'Ngựa Bính Ngọ'], ['🐉', 'Rồng vàng'], ['🐟', 'Cá chép'],
+  ['🎏', 'Cờ cá chép'], ['🪭', 'Quạt giấy'], ['🪙', 'Đồng xu vàng'], ['💰', 'Túi tiền'], ['🎐', 'Chuông gió'], ['🥢', 'Đôi đũa'],
+  ['🎁', 'Hộp quà'], ['🔔', 'Chuông vàng'], ['💌', 'Thư tay'], ['❤️', 'Trái tim'], ['⭐', 'Ngôi sao'], ['✨', 'Lấp lánh'],
+].map(([emoji, name]) => ({ emoji, name }));
 
-// Wishes saved before the SVG kit stored an emoji; show the closest kit SVG instead (unknown ones get a plain bauble).
-const LEGACY = {
-  '🔴': 'ornament-red', '🟡': 'ornament-gold', '🔵': 'ornament-blue', '🟢': 'ornament-green', '🟣': 'ornament-purple',
-  '⭐': 'christmas-star', '🌟': 'christmas-star', '🎁': 'gift-box', '🔔': 'jingle-bell', '🍬': 'lollipop', '🍭': 'lollipop',
-  '❄️': 'snowflake', '🧦': 'red-stocking', '🦌': 'reindeer', '⛄': 'snowman', '☃️': 'snowman', '🐧': 'snowman', '🐼': 'snowman',
-  '🍪': 'christmas-cookie', '🎀': 'christmas-bow', '🎅': 'santa-face', '🤶': 'santa-face', '🧤': 'mittens', '🧸': 'gift-box',
-  '🦄': 'magic-wand', '✨': 'magic-wand', '💌': 'holiday-heart', '💖': 'holiday-heart', '❤️': 'holiday-heart', '🕯️': 'candle',
-  '🍫': 'hot-chocolate', '☕': 'hot-chocolate', '🛷': 'sleigh', '🎄': 'christmas-tree', '🔥': 'campfire',
-};
-export const ornamentOf = (e) => (e.startsWith('svg:') ? e : `svg:${LEGACY[e] ?? 'ornament-ball'}`);
-
+// 3D look per style lives in components/Blossom3D.js; `light` is the swatch colour, `pot` the default pot.
 export const TREE_STYLES = [
-  { id: 'forest', name: 'Evergreen', light: '#4fa760', dark: '#145030' },
-  { id: 'blush', name: 'Blush Pink', light: '#f6bfd0', dark: '#b8607f' },
-  { id: 'aurora', name: 'Aurora', light: '#6fd3c6', dark: '#17506a' },
-  { id: 'frost', name: 'Frost', light: '#a8c0b6', dark: '#46605a', frost: 0.7 },
-  { id: 'gold', name: 'Gold', light: '#f6d27a', dark: '#6b4a12', flecks: 0.08 },
-  { id: 'silver', name: 'Silver Spruce', light: '#9cc6cf', dark: '#29505b', flecks: 0.06 },
-  { id: 'ruby', name: 'Ruby', light: '#e8475f', dark: '#4a0c1a' },
-  { id: 'lavender', name: 'Lavender', light: '#e6d6f7', dark: '#5f4f8c' },
-  { id: 'midnight', name: 'Midnight', light: '#6a80b8', dark: '#0a1430', frost: 0.18 },
-  { id: 'snowman', name: 'Snowman', light: '#eef4fb', dark: '#9fb3c8' }, // no topper, see TreeArt
+  { id: 'mai', name: 'Mai vàng', light: '#ffc928', pot: 'da' },
+  { id: 'mai-trang', name: 'Mai trắng', light: '#f4f6ea', pot: 'luc' },
+  { id: 'dao-phai', name: 'Đào phai', light: '#ffb3c8', pot: 'luc' },
+  { id: 'dao-bich', name: 'Đào bích', light: '#f0457e', pot: 'da' },
 ];
 
-// Toppers are stored as these emoji (old trees too); each maps to a painted image public/toppers/topper-<file>.webp.
-// Optional 3rd value: x of the mount (the part that sits on the tree tip) in % of the image width, when it is off-centre.
-export const TOPPER_ART = {
-  '⭐': ['star', 'Ngôi sao vàng'],
-  '🎅': ['santa-hat', 'Mũ ông già Noel', 44.8],
-  '🎀': ['bow', 'Nơ nhung đỏ'],
-  '❤️': ['heart', 'Trái tim thủy tinh'],
-  '❄️': ['snowflake', 'Bông tuyết pha lê'],
-  '🔔': ['bells', 'Chuông vàng', 48.2],
-  '👑': ['crown', 'Vương miện'],
-  '👼': ['angel', 'Thiên thần'],
-  '🌺': ['poinsettia', 'Hoa trạng nguyên', 48.1],
-  '🌙': ['moon', 'Trăng lưỡi liềm'],
-  '✨': ['north-star', 'Sao Bắc Đẩu'],
-  '🦌': ['reindeer', 'Tuần lộc'],
-  '🎁': ['gift-box', 'Hộp quà'],
-  '🍬': ['candy-canes', 'Kẹo gậy'],
-  '🔮': ['glass-bauble', 'Quả châu thủy tinh'],
-  '🐦': ['robin', 'Chim cổ đỏ'],
-  '🏮': ['lantern', 'Đèn lồng'],
-  '⛄': ['snowman', 'Người tuyết'],
-  '🌠': ['shooting-star', 'Sao băng'],
-  '🍪': ['gingerbread-man', 'Bánh gừng'],
-  '🦉': ['snowy-owl', 'Cú tuyết'],
-};
-export const TOPPERS = Object.keys(TOPPER_ART);
+// Stored in trees.topper (the column the Christmas app used for toppers). Only the stone pots are offered now; trees saved
+// with an older pot (lam, do, bac, dong) still render it, as Blossom3D keeps those models.
+export const POTS = [
+  { id: 'da', name: 'Chậu đá rồng', light: '#94968f' },
+  { id: 'luc', name: 'Lục giác đá', light: '#7f817c' },
+];
 
+// Painted backdrops in public/scenes; every image keeps the center empty and a floor at the bottom for the pot.
+// fb: average top/bottom colour of the painting, shown as a gradient while it loads. indoor: no falling petals.
 export const SCENES = [
-  { id: 'pines', name: 'Pine Night' },
-  { id: 'room', name: 'Cozy Room' },
-  { id: 'aurora', name: 'Northern Lights' },
-  { id: 'village', name: 'Snowy Village' },
-  { id: 'sunset', name: 'Pink Sunset' },
-  { id: 'market', name: 'Christmas Market' },
-  { id: 'workshop', name: "Santa's Workshop" },
-  { id: 'starry', name: 'Milky Way' },
-  { id: 'lake', name: 'Frozen Lake' },
+  { id: 'spring', name: 'Hiên nhà ngày Tết', fb: ['#af681d', '#df713d'] },
+  { id: 'lantern', name: 'Phố đèn lồng', fb: ['#9c6148', '#a25441'] },
+  { id: 'eve', name: 'Đêm giao thừa', fb: ['#342b52', '#966859'] },
+  { id: 'jade', name: 'Sương sớm Tây Bắc', fb: ['#8dafb5', '#dc8b4f'] },
+  { id: 'market', name: 'Chợ hoa Tết', fb: ['#ad794a', '#c05d3e'] },
+  { id: 'room', name: 'Phòng khách ngày Tết', fb: ['#6f2a0f', '#6a230b'], indoor: true },
+  { id: 'river', name: 'Sông nước miền Tây', fb: ['#c9b7be', '#a86545'] },
+  { id: 'lacquer', name: 'Sơn mài', fb: ['#5a0802', '#500e00'], indoor: true },
+  { id: 'bagian', name: 'Nhà ba gian', fb: ['#9a8378', '#d97e59'] },
 ];
 
 export const PROMPTS = [
-  ['✨', 'Cảm ơn bạn vì…', 'Cảm ơn bạn vì '],
-  ['🎄', 'Kỷ niệm đẹp nhất', 'Kỷ niệm đẹp nhất của mình với bạn là '],
-  ['☀️', 'Điều ước năm mới', 'Điều mình mong nhất cho bạn năm mới là '],
+  ['🧧', 'Chúc năm mới', 'Năm mới chúc bạn '],
+  ['🌸', 'Kỷ niệm năm qua', 'Kỷ niệm đẹp nhất năm qua của mình với bạn là '],
+  ['🍀', 'Điều ước đầu xuân', 'Điều mình mong nhất cho bạn năm Đinh Mùi là '],
   ['💌', 'Điều chưa từng nói', 'Có một điều mình chưa từng nói với bạn: '],
-  ['❄️', 'Điều mình ngưỡng mộ', 'Điều mình ngưỡng mộ nhất ở bạn là '],
-  ['🎁', 'Biết ơn vì có bạn', 'Mình biết ơn vì có bạn, bởi '],
+  ['🙏', 'Cảm ơn bạn', 'Cảm ơn bạn vì '],
+  ['🎆', 'Hẹn năm mới', 'Năm mới mình hẹn bạn cùng '],
 ];

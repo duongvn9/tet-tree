@@ -3,8 +3,9 @@ import { getSession } from '../../lib/session';
 import WizardHeader from '../components/WizardHeader';
 import GoogleSignIn from '../components/GoogleSignIn';
 import CreateWizard from './CreateWizard';
+import { BRAND } from '../catalog';
 
-export const metadata = { title: 'Cây mới · Cây Lời Chúc' };
+export const metadata = { title: `Cây mới · ${BRAND}` };
 
 // Owning a tree needs an account (open it as owner on any device); friends write wishes without one.
 export default async function CreatePage({ searchParams }) {

@@ -3,13 +3,11 @@ import { redirect } from 'next/navigation';
 import sql from '../../lib/db';
 import { getSession } from '../../lib/session';
 import { setNotify, signOut } from '../actions';
-import { TREE_STYLES } from '../catalog';
-import Topper from '../components/Topper';
-import Icon from '../components/Icon';
+import { BRAND, POTS, TREE_STYLES } from '../catalog';
 import Pencil from '../components/Pencil';
 import Arrow from '../components/Arrow';
 
-export const metadata = { title: 'Cây của tôi · Cây Lời Chúc' };
+export const metadata = { title: `Cây của tôi · ${BRAND}` };
 
 export default async function MyTrees() {
   const me = await getSession();
@@ -44,7 +42,7 @@ export default async function MyTrees() {
             <li key={t.id}>
               <Link href={`/t/${t.id}`}>
                 <i style={{ background: TREE_STYLES.find((s) => s.id === t.style)?.light }} aria-hidden />
-                {t.style !== 'snowman' ? <Topper e={t.topper} className="my-topper" /> : t.topper.split(',').filter((c) => c.startsWith('svg:')).map((c, i) => <Icon key={i} e={c} className="my-topper" />)}
+                <i style={{ background: POTS.find((p) => p.id === t.topper)?.light }} aria-hidden />
                 <span className="nm">{t.name}</span>
                 <span className="count">💌 {t.wishes}</span>
               </Link>

@@ -1,4 +1,0 @@
-"Snowman - Low Poly" by Bharad (https://sketchfab.com/Bharad)
-Source: https://sketchfab.com/3d-models/snowman-low-poly-1390c6cae6b34933a06a88502e284236
-License: CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/)
-Files obtained from https://github.com/ntsd/threejs-merry-christmas (static/assets/models/snowman), unmodified.

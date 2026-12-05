@@ -3,3 +3,6 @@ node_modules
 .env*
 !.env.example
 .vercel
+
+# Source PNGs for public/scenes (large, regenerate webp from here)
+/art

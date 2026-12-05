@@ -10,7 +10,7 @@ export async function generateMetadata({ params }) {
 
 export default async function WishPage({ params }) {
   const { id } = await params;
-  const [tree] = await sql`SELECT id, name, style, topper FROM trees WHERE id = ${id}`;
+  const [tree] = await sql`SELECT id, name, style FROM trees WHERE id = ${id}`;
   if (!tree) notFound();
   return <WishWizard tree={{ ...tree }} />;
 }

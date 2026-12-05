@@ -17,7 +17,7 @@ export default async function CreatePage({ searchParams }) {
   if (!me) {
     return (
       <div className="wizard">
-        <WizardHeader title={next ? 'Đăng nhập' : 'Cây mới'} step={0} total={4} closeHref="/" />
+        <WizardHeader title={next ? 'Đăng nhập' : 'Cây mới'} step={0} total={3} closeHref="/" />
         <div className="wiz-body sign-in">
           <h2 className="step-title">{next ? 'Đăng nhập để xem cây của bạn' : 'Đăng nhập để tạo cây'}</h2>
           <GoogleSignIn next={next} />

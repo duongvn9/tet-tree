@@ -12,19 +12,13 @@ export const ORNAMENTS = [
   ['🎁', 'Hộp quà'], ['🔔', 'Chuông vàng'], ['💌', 'Thư tay'], ['❤️', 'Trái tim'], ['⭐', 'Ngôi sao'], ['✨', 'Lấp lánh'],
 ].map(([emoji, name]) => ({ emoji, name }));
 
-// 3D look per style lives in components/Blossom3D.js; `light` is the swatch colour, `pot` the default pot.
+// 3D look per style lives in components/Blossom3D.js; `light` is the swatch colour, `pot` the pot it always stands in
+// (a Blossom3D POTS id, also saved in trees.topper; there is no pot choice).
 export const TREE_STYLES = [
   { id: 'mai', name: 'Mai vàng', light: '#ffc928', pot: 'da' },
   { id: 'mai-trang', name: 'Mai trắng', light: '#f4f6ea', pot: 'luc' },
   { id: 'dao-phai', name: 'Đào phai', light: '#ffb3c8', pot: 'luc' },
   { id: 'dao-bich', name: 'Đào bích', light: '#f0457e', pot: 'da' },
-];
-
-// Stored in trees.topper (the column the Christmas app used for toppers). Only the stone pots are offered now; trees saved
-// with an older pot (lam, do, bac, dong) still render it, as Blossom3D keeps those models.
-export const POTS = [
-  { id: 'da', name: 'Chậu đá rồng', light: '#94968f' },
-  { id: 'luc', name: 'Lục giác đá', light: '#7f817c' },
 ];
 
 // Painted backdrops in public/scenes; every image keeps the center empty and a floor at the bottom for the pot.

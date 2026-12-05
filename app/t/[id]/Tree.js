@@ -45,7 +45,7 @@ export default function Tree({ tree, wishes, isOwner, signedIn, initialView, sen
   const shown = view === '2d' ? wishes.slice(page * PER_PAGE, (page + 1) * PER_PAGE) : wishes;
   const wishHref = `/t/${tree.id}/wish`;
   const [, setBuilt] = useState(null); // re-read the spots once the model is built
-  const spots = anchorsFor(tree.style, tree.topper);
+  const spots = anchorsFor(tree.style);
   const reach = Math.max(...spots.map(([x, , z]) => Math.hypot(x, z)));
   const slots = flatSlots(spots, reach);
 
@@ -153,7 +153,7 @@ export default function Tree({ tree, wishes, isOwner, signedIn, initialView, sen
         </div>
 
         <div className={`stage v${view}`} onPointerDown={onPointerDown}>
-          <TreeArt style={tree.style} pot={tree.topper} rot={view === '3d' ? rot : 0} onReady={setBuilt}>
+          <TreeArt style={tree.style} rot={rot} flat={view === '2d'} onReady={setBuilt}>
             {shown.map((w, i) => {
               const p = view === '2d' ? slots[i] : toBox(spots[i % spots.length], rot, reach);
               return (

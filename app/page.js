@@ -26,7 +26,7 @@ export default async function Home() {
         <p className="lead">Chọn cây mai hay cây đào của bạn, chia sẻ link và nhận lời chúc năm mới từ bạn bè dưới dạng món treo. Mở thư lúc giao thừa.</p>
         <div className="hero-preview">
           <Scene scene="spring">
-            <TreeArt style="mai" pot="lam" rot={0} className="preview-tree">
+            <TreeArt style="mai" flat className="preview-tree">
               {SAMPLE.map(([e, top, left]) => (
                 <span key={e} className="orn static" style={{ top: `${top}%`, left: `${left}%` }}><Icon e={e} className="e" /></span>
               ))}
@@ -46,7 +46,7 @@ export default async function Home() {
       <section className="how">
         <h2>Cách hoạt động</h2>
         <ol>
-          <li><b>1</b> Tạo cây: đặt tên, chọn cây mai hay đào, chọn chậu và phông nền.</li>
+          <li><b>1</b> Tạo cây: đặt tên, chọn cây mai hay đào và phông nền.</li>
           <li><b>2</b> Gửi link cho bạn bè qua Messenger, Zalo, Instagram…</li>
           <li><b>3</b> Bạn bè viết lời chúc và treo một món lên cây: bao lì xì, đèn lồng, quả quýt…</li>
           <li><b>4</b> Giao thừa, mở cây và đọc tất cả lời chúc riêng tư.</li>

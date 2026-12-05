@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import sql from '../../lib/db';
 import { getSession } from '../../lib/session';
 import { setNotify, signOut } from '../actions';
-import { BRAND, POTS, TREE_STYLES } from '../catalog';
+import { BRAND, TREE_STYLES } from '../catalog';
 import Pencil from '../components/Pencil';
 import Arrow from '../components/Arrow';
 
@@ -12,7 +12,7 @@ export const metadata = { title: `Cây của tôi · ${BRAND}` };
 export default async function MyTrees() {
   const me = await getSession();
   if (!me) redirect('/create?next=/me');
-  const trees = await sql`SELECT t.id, t.name, t.style, t.topper, count(w.id)::int AS wishes
+  const trees = await sql`SELECT t.id, t.name, t.style, count(w.id)::int AS wishes
                           FROM trees t LEFT JOIN wishes w ON w.tree_id = t.id
                           WHERE t.owner_uid = ${me.uid} GROUP BY t.id ORDER BY t.created_at DESC`;
   const [user] = await sql`SELECT email, notify_wishes FROM users WHERE uid = ${me.uid}`;
@@ -42,7 +42,6 @@ export default async function MyTrees() {
             <li key={t.id}>
               <Link href={`/t/${t.id}`}>
                 <i style={{ background: TREE_STYLES.find((s) => s.id === t.style)?.light }} aria-hidden />
-                <i style={{ background: POTS.find((p) => p.id === t.topper)?.light }} aria-hidden />
                 <span className="nm">{t.name}</span>
                 <span className="count">💌 {t.wishes}</span>
               </Link>

@@ -14,7 +14,7 @@ export async function generateMetadata({ params }) {
 export default async function TreePage({ params, searchParams }) {
   const { id } = await params;
   const { view, sent } = await searchParams;
-  const [tree] = await sql`SELECT id, name, style, topper, scene, owner_uid, created_at FROM trees WHERE id = ${id}`;
+  const [tree] = await sql`SELECT id, name, style, scene, owner_uid, created_at FROM trees WHERE id = ${id}`;
   if (!tree) notFound();
   const me = await getSession();
   const isOwner = !!me && me.uid === tree.owner_uid;
@@ -28,7 +28,7 @@ export default async function TreePage({ params, searchParams }) {
   }));
   return (
     <Tree
-      tree={{ id: tree.id, name: tree.name, style: tree.style, topper: tree.topper, scene: tree.scene }}
+      tree={{ id: tree.id, name: tree.name, style: tree.style, scene: tree.scene }}
       wishes={wishes}
       isOwner={isOwner}
       signedIn={!!me}

@@ -1,5 +1,6 @@
 'use client';
 import Three3D from './Three3D';
+import { TREE_STYLES } from '../catalog';
 
 // Procedural potted mai / đào. Two growth forms modelled on reference photos:
 //  bonsai (mai): short gnarled trunk with surface roots, long near-horizontal limbs, a wide dome; flowers and green buds on long stalks.
@@ -39,11 +40,7 @@ function contactShadow(THREE, size, y) {
 
 
 const POTS = {
-  lam: { shape: 'round', h: 0.22, r: 0.175, bg: '#f1ede2', ink: '#1d3c8c', rim: '#2f6b55' }, // sứ men lam, green rim
-  do: { shape: 'round', h: 0.2, r: 0.165, bg: '#a51c1e', ink: '#e8c060', rim: '#7a1214' }, // glazed red
-  bac: { shape: 'hex', h: 0.23, r: 0.18, bg: '#8f9397', ink: '#d9b45a', rim: '#686c70', metal: 0.75 }, // silver hexagon, gold panels
-  dong: { shape: 'hex', h: 0.22, r: 0.18, bg: '#6e4f2a', ink: '#d9b066', rim: '#4a3520', metal: 0.6 }, // bronze hexagon
-  // Stone pots: textured by stoneTexture; prof is the lathe outline [r, y] as fractions of r and h; motifs (public/pots) fill the panels.
+  // Each tree style has its own pot (TREE_STYLES in catalog). Textured by stoneTexture; prof is the lathe outline [r, y] as fractions of r and h; motifs (public/pots) fill the panels.
   da: { // cast-stone urn: low foot, full belly, rolled lip; dark panels with gold dragon and phoenix
     stone: 'urn', h: 0.24, r: 0.2, bg: '#94968f', ink: '#d2a94e', rim: '#3b3631', motifs: ['dragon', 'phoenix'],
     prof: [[0.001, 0], [0.6, 0], [0.62, 0.03], [0.58, 0.06], [0.56, 0.09], [0.62, 0.12], [0.72, 0.2], [0.84, 0.32], [0.92, 0.46], [0.95, 0.6], [0.96, 0.72], [0.99, 0.78], [1.05, 0.84], [1.08, 0.91], [1.05, 0.98], [0.97, 1], [0.9, 0.99], [0.88, 0.94]],
@@ -340,107 +337,6 @@ function leafGeometry(THREE, s) {
   return g;
 }
 
-// Pot texture: canvas top = rim, bottom = foot (UV v is set from height in buildPot).
-function potTexture(THREE, P) {
-  const W = 1536;
-  const H = 384;
-  const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
-  const g = c.getContext('2d');
-  const yAt = (h) => (1 - h) * H; // h = fraction of pot height
-  g.fillStyle = P.bg;
-  g.fillRect(0, 0, W, H);
-  if (P.metal) {
-    // Cast-metal grain.
-    for (let i = 0; i < 4000; i++) {
-      g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '0,0,0'},0.08)`;
-      g.fillRect(Math.random() * W, Math.random() * H, 2, 2);
-    }
-  }
-  g.fillStyle = P.rim;
-  g.fillRect(0, 0, W, yAt(0.88));
-  g.fillStyle = P.ink;
-  g.strokeStyle = P.ink;
-  g.fillRect(0, yAt(0.86), W, 5);
-  g.fillRect(0, yAt(0.16), W, 5);
-  g.fillRect(0, yAt(0.07), W, H - yAt(0.07));
-  g.lineWidth = 6;
-  if (P.shape === 'hex') {
-    // One raised gold panel per face with a little bonsai pine in it.
-    const fw = W / 6;
-    for (let i = 0; i < 6; i++) {
-      const x0 = i * fw + fw * 0.14;
-      const w = fw * 0.72;
-      const y0 = yAt(0.8);
-      const h = yAt(0.24) - y0;
-      g.fillStyle = P.ink;
-      g.beginPath();
-      g.roundRect(x0, y0, w, h, 14);
-      g.fill();
-      g.strokeStyle = P.rim;
-      g.lineWidth = 5;
-      g.strokeRect(x0 + 10, y0 + 10, w - 20, h - 20);
-      const cx = x0 + w / 2;
-      const by = y0 + h - 22;
-      g.lineWidth = 8;
-      g.beginPath();
-      g.moveTo(cx - 6, by);
-      g.bezierCurveTo(cx + 30, by - 40, cx - 40, by - 70, cx + 4, by - 110);
-      g.stroke();
-      g.fillStyle = P.rim;
-      for (const [dx, dy, rx] of [[-38, -88, 34], [30, -72, 30], [0, -122, 28], [44, -112, 20]]) {
-        g.beginPath();
-        g.ellipse(cx + dx, by + dy, rx, rx * 0.42, 0, 0, Math.PI * 2);
-        g.fill();
-      }
-    }
-    // Key-fret band under the rim.
-    g.strokeStyle = P.ink;
-    g.lineWidth = 4;
-    for (let x = 0; x < W; x += 32) g.strokeRect(x + 4, yAt(0.86) + 10, 22, 14);
-  } else {
-    // Blossom sprays round the body and a lotus-petal band near the foot.
-    const bloom = (cx, cy, r) => {
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
-        g.beginPath();
-        g.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, r * 0.75, 0, Math.PI * 2);
-        g.fill();
-      }
-      g.fillStyle = P.bg;
-      g.beginPath();
-      g.arc(cx, cy, r * 0.42, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = P.ink;
-    };
-    const mid = yAt(0.52);
-    for (let x = 0; x < W; x += 384) {
-      g.beginPath();
-      g.moveTo(x, mid + 40);
-      g.bezierCurveTo(x + 100, mid - 60, x + 230, mid + 80, x + 384, mid - 20);
-      g.moveTo(x + 180, mid + 20);
-      g.quadraticCurveTo(x + 220, mid - 30, x + 260, mid - 60);
-      g.stroke();
-      bloom(x + 90, mid - 30, 17);
-      bloom(x + 262, mid - 68, 13);
-      bloom(x + 320, mid + 30, 18);
-      bloom(x + 160, mid + 52, 10);
-    }
-    for (let x = 0; x < W; x += 72) {
-      g.beginPath();
-      g.moveTo(x, yAt(0.17));
-      g.quadraticCurveTo(x + 8, yAt(0.3), x + 36, yAt(0.33));
-      g.quadraticCurveTo(x + 64, yAt(0.3), x + 72, yAt(0.17));
-      g.stroke();
-    }
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
-}
-
 // Soil with moss patches.
 function soilTexture(THREE, rand) {
   const c = document.createElement('canvas');
@@ -460,9 +356,10 @@ function soilTexture(THREE, rand) {
   return tex;
 }
 
-// Stone pot texture (canvas top = rim, bottom = foot, like potTexture). Returns the colour map (also used as bump map:
+// Stone pot texture (canvas top = rim, bottom = foot; UV v is set from height in buildPot). Returns the colour map (also used as bump map:
 // relief is drawn as light/dark edges) and a white-on-black mask of the gold parts for metalnessMap. Motif images
 // (public/pots/<name>.webp) are drawn into P's panels when they load, taking turns, and lit up in the mask too.
+// The hexagon also gets an alphaMap (white = stone) that cuts the gaps between its feet out of the wall.
 function stoneTexture(THREE, P) {
   const W = 2048;
   const H = 512;
@@ -484,6 +381,12 @@ function stoneTexture(THREE, P) {
     g.fill();
   }
   const hex = P.stone === 'hex';
+  const ac = hex && canvas();
+  const a = ac && ac.getContext('2d');
+  if (a) {
+    a.fillStyle = '#fff';
+    a.fillRect(0, 0, W, H);
+  }
   for (let i = 0; i < (hex ? 16000 : 9000); i++) {
     const dark = Math.random() < (hex ? 0.6 : 0.5);
     g.fillStyle = `rgba(${dark ? '20,20,20' : '255,255,255'},${0.06 + Math.random() * (hex && dark ? 0.3 : 0.08)})`;
@@ -566,13 +469,16 @@ function stoneTexture(THREE, P) {
       // Carved band on the base moulding.
       for (let x = x0 + 10; x < x0 + fw - 20; x += 28) carve(() => g.rect(x, yAt(0.17), 18, yAt(0.14) - yAt(0.17)), 2);
       // Feet at the corners: the dark gap under the skirt between them, with an arched top.
-      g.fillStyle = 'rgba(18,18,16,0.88)';
-      g.beginPath();
-      g.moveTo(x0 + fw * 0.2, H);
-      g.lineTo(x0 + fw * 0.2, yAt(0.04));
-      g.quadraticCurveTo(cx, yAt(0.12), x0 + fw * 0.8, yAt(0.04));
-      g.lineTo(x0 + fw * 0.8, H);
-      g.fill();
+      // The gap is cut out by the alphaMap; the dark fill stays as a shaded edge round the cut.
+      for (const [ctx, col] of [[g, 'rgba(18,18,16,0.88)'], [a, '#000']]) {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(x0 + fw * 0.2, H);
+        ctx.lineTo(x0 + fw * 0.2, yAt(0.04));
+        ctx.quadraticCurveTo(cx, yAt(0.12), x0 + fw * 0.8, yAt(0.04));
+        ctx.lineTo(x0 + fw * 0.8, H);
+        ctx.fill();
+      }
     }
   } else {
     ridge(yAt(0.8));
@@ -687,31 +593,21 @@ function stoneTexture(THREE, P) {
     };
     img.src = `/pots/${name}.webp`;
   });
-  return { map, metal };
+  return { map, metal, alpha: ac && new THREE.CanvasTexture(ac) };
 }
 
 // Returns the soil height and inner radius.
 function buildPot(THREE, group, P, env, rand) {
   const hex = P.shape === 'hex';
-  const prof = P.prof ?? (hex
-    ? [[0.001, 0], [0.8, 0], [0.82, 0.05], [0.76, 0.08], [0.8, 0.12], [0.86, 0.25], [0.93, 0.6], [0.96, 0.84], [1.02, 0.88], [1.04, 0.97], [1.0, 1], [0.9, 0.99], [0.88, 0.92]]
-    : [[0.001, 0], [0.58, 0], [0.6, 0.06], [0.57, 0.11], [0.69, 0.25], [0.86, 0.5], [0.93, 0.75], [0.9, 0.89], [1.0, 0.95], [0.99, 1], [0.88, 0.98], [0.86, 0.9]]);
-  const geo = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r * P.r, y * P.h)), hex ? 6 : 72, hex ? -Math.PI / 6 : 0);
+  const geo = new THREE.LatheGeometry(P.prof.map(([r, y]) => new THREE.Vector2(r * P.r, y * P.h)), hex ? 6 : 72, hex ? -Math.PI / 6 : 0);
   const pos = geo.attributes.position;
   const uv = geo.attributes.uv;
   for (let k = 0; k < pos.count; k++) uv.setY(k, pos.getY(k) / P.h);
-  let mat;
-  if (P.stone) {
-    const { map, metal } = stoneTexture(THREE, P);
-    mat = new THREE.MeshStandardMaterial({
-      map, bumpMap: map, bumpScale: 3, metalnessMap: metal, metalness: 1, roughness: 0.72, flatShading: hex, envMap: env, envMapIntensity: 0.6,
-    });
-  } else {
-    mat = new THREE.MeshPhysicalMaterial({
-      map: potTexture(THREE, P), flatShading: hex, metalness: P.metal ?? 0, roughness: P.metal ? 0.38 : 0.2,
-      clearcoat: P.metal ? 0.3 : 1, clearcoatRoughness: 0.08, envMap: env, envMapIntensity: P.metal ? 1.3 : 0.9,
-    });
-  }
+  const { map, metal, alpha } = stoneTexture(THREE, P);
+  const mat = new THREE.MeshStandardMaterial({
+    map, bumpMap: map, bumpScale: 3, metalnessMap: metal, metalness: 1, roughness: 0.72, flatShading: hex, envMap: env, envMapIntensity: 0.6,
+    ...(alpha && { alphaMap: alpha, alphaTest: 0.5 }),
+  });
   const pot = new THREE.Mesh(geo, mat);
   pot.position.y = FLOOR;
   group.add(pot);
@@ -725,13 +621,13 @@ function buildPot(THREE, group, P, env, rand) {
 }
 
 const builds = {};
-const buildFor = (s, potId, key) =>
-  (builds[key] ??= async (THREE, pivot, fixed, env) => {
+const buildFor = (s) =>
+  (builds[s.id] ??= async (THREE, pivot, fixed, env) => {
     const t0 = performance.now();
     const { mergeGeometries } = await import('three/addons/utils/BufferGeometryUtils.js');
     const rand = rng(s.seed);
     const F = s.trunk ? { ...FORMS[s.form], trunk: { ...FORMS[s.form].trunk, r: FORMS[s.form].trunk.r * s.trunk } } : FORMS[s.form];
-    const P = POTS[potId];
+    const P = POTS[TREE_STYLES.find((t) => t.id === s.id)?.pot ?? 'da'];
     const { soilY, soilR } = buildPot(THREE, pivot, P, env, rand);
     const branches = growSkeleton(THREE, rand, F);
 
@@ -834,7 +730,7 @@ const buildFor = (s, potId, key) =>
       });
       cur = far;
     }
-    ANCHORS[key] = spots;
+    ANCHORS[s.id] = spots;
 
     fixed.add(contactShadow(THREE, 0.75, FLOOR - 0.002));
 
@@ -891,10 +787,10 @@ const DOME = Array.from({ length: MAX_ANCHORS }, (_, i) => {
   return [Math.sin(a) * r, y, Math.cos(a) * r];
 });
 // [x, y, z] spots in the model's turning frame, filled once the model is built (after onReady).
-export const anchorsFor = (style, pot) => ANCHORS[`${style}|${pot}`] ?? DOME;
+export const anchorsFor = (style) => ANCHORS[style] ?? DOME;
 
-export default function Blossom3D({ style, pot, rot, onReady }) {
+// Every tree stands in its own style's pot (TREE_STYLES in catalog), also older trees saved with another pot.
+export default function Blossom3D({ style, rot, onReady }) {
   const s = BLOSSOM_STYLES.find((b) => b.id === style) ?? BLOSSOM_STYLES[0];
-  const potId = POTS[pot] ? pot : 'da';
-  return <Three3D rot={rot} build={buildFor(s, potId, `${s.id}|${potId}`)} onReady={onReady} />;
+  return <Three3D rot={rot} build={buildFor(s)} onReady={onReady} />;
 }

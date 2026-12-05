@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import Scene from '../../components/Scene';
 import TreeArt from '../../components/TreeArt';
 import Icon from '../../components/Icon';
@@ -50,7 +51,8 @@ async function shrinkImage(file, max = 1200) {
   return webp?.type === 'image/webp' ? webp : blob('image/jpeg', 0.85);
 }
 
-export default function Tree({ tree, giftOn, gift, wishes, isOwner, signedIn, initialView, sent }) {
+export default function Tree({ tree, giftOn, gift, wishes, isOwner, opensIn, signedIn, initialView, sent }) {
+  const router = useRouter();
   const [view, setView] = useState(initialView);
   const [page, setPage] = useState(0);
   const [rot, setRot] = useState(0);
@@ -83,6 +85,18 @@ export default function Tree({ tree, giftOn, gift, wishes, isOwner, signedIn, in
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
   }, []);
+
+  // Giao thừa while the owner is on the page: fetch the letters again at 00:00, no reload needed.
+  // Timers longer than ~24.8 days overflow, and nobody keeps a tab open that long.
+  useEffect(() => {
+    if (opensIn == null || opensIn > 2 ** 31 - 1) return;
+    const t = setTimeout(() => {
+      setOpen(null);
+      router.refresh();
+      setToast('Giao thừa rồi! Thư đã mở, đọc ngay nhé 🎆');
+    }, opensIn + 500); // a hair after midnight; if the server still says no, it sends a new opensIn and this runs again
+    return () => clearTimeout(t);
+  }, [opensIn, router]);
 
   // Slow auto-turn in 3D, paused while dragging.
   useEffect(() => {

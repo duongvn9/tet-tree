@@ -2,7 +2,7 @@ import { cache } from 'react';
 import { notFound } from 'next/navigation';
 import sql from '../../../lib/db';
 import { getSession } from '../../../lib/session';
-import { canRead } from '../../../lib/privacy.mjs';
+import { canRead, opensAt } from '../../../lib/privacy.mjs';
 import { BRAND } from '../../catalog';
 import Tree from './Tree';
 
@@ -33,6 +33,8 @@ export default async function TreePage({ params, searchParams }) {
     ornament: w.ornament,
     message: canRead(w, isOwner, tree.created_at) ? w.message : null,
   }));
+  // Owner with letters still locked: how long until giao thừa, by the server's clock, so the page can open them on the dot.
+  const msLeft = opensAt(tree.created_at) - Date.now();
   return (
     <Tree
       tree={{ id: tree.id, name: tree.name, style: tree.style, scene: tree.scene }}
@@ -40,6 +42,7 @@ export default async function TreePage({ params, searchParams }) {
       gift={tree.show_gift ? tree.gift_at?.getTime() ?? null : null}
       wishes={wishes}
       isOwner={isOwner}
+      opensIn={isOwner && msLeft > 0 ? msLeft : null}
       signedIn={!!me}
       initialView={view === '2d' ? '2d' : '3d'}
       sent={sent === '1'}

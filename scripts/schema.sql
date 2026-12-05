@@ -35,3 +35,5 @@ ALTER TABLE trees ADD COLUMN IF NOT EXISTS gift_type TEXT;
 ALTER TABLE trees ADD COLUMN IF NOT EXISTS gift_at   TIMESTAMPTZ;
 -- Owner's switch on "Cây của tôi": off hides the lì xì box (and photo) on all their trees.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS show_gift BOOLEAN NOT NULL DEFAULT true;
+-- The Tết (its 00:00 mùng 1) whose New Year email is already scheduled for this user, so the daily job never sends it twice.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS greeted_for TIMESTAMPTZ;

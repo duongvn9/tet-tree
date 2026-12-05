@@ -24,8 +24,11 @@ body {
   font-family: var(--font-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
   background: var(--bg);
 }
-/* Painted felt backdrop pinned to the viewport (a fixed layer, since background-attachment: fixed is unreliable on iOS). */
-body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: radial-gradient(ellipse at 50% -10%, #7a1d18, transparent 65%); pointer-events: none; }
+/* Painted red paper with mai and đào in the corners (public/scenes/wish*.webp), pinned to the viewport (a fixed layer, since
+   background-attachment: fixed is unreliable on iOS). The tree page has its own scene, so it skips the download. */
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--wbg) center top / cover no-repeat; pointer-events: none; }
+@media (min-aspect-ratio: 1/1) { body::before { background-image: var(--wbg-wide); } }
+body:has(.tree-page)::before { display: none; }
 h1, h2 { margin: 0; }
 button { font: inherit; }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
@@ -315,9 +318,6 @@ img.three3d { width: 120%; height: 110%; } /* a replaced element does not stretc
 @keyframes lixi-ring { 0%, 70% { box-shadow: 0 0 0 0 rgba(243, 207, 125, 0.8); } 100% { box-shadow: 0 0 0 14px rgba(243, 207, 125, 0); } }
 @media (prefers-reduced-motion: reduce) { .lixi, .lixi-badge, .lixi::after { animation: none; } }
 .lixi-modal { width: min(420px, 100%); }
+.title-icon { display: inline-block; width: 1.15em; vertical-align: -0.2em; }
 .lixi-full { display: block; width: 100%; max-height: 62svh; object-fit: contain; margin: 6px 0 4px; border-radius: 16px; background: #fff; }
 .lixi-owner { display: flex; align-items: center; gap: 16px; margin-top: 6px; }
-
-/* Wish wizard: painted red paper with mai and đào in the corners (public/scenes/wish*.webp); the middle is left plain for the form. */
-.wish-bg { background: var(--wbg) center top / cover no-repeat var(--bg); }
-@media (min-aspect-ratio: 1/1) { .wish-bg { background-image: var(--wbg-wide); } }

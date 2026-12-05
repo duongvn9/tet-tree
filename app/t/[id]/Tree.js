@@ -263,7 +263,7 @@ export default function Tree({ tree, giftOn, gift, wishes, isOwner, signedIn, in
         <div className="modal-backdrop" onClick={() => setGiftOpen(false)}>
           <div className="modal lixi-modal" role="dialog" aria-modal="true" aria-label={`Lì xì cho ${tree.name}`} onClick={(e) => e.stopPropagation()}>
             <button className="icon-btn bare close" onClick={() => setGiftOpen(false)} aria-label="Đóng" autoFocus>✕</button>
-            <h2>{isOwner ? 'Ảnh lì xì của bạn' : `Lì xì cho ${tree.name} 🧧`}</h2>
+            <h2>{isOwner ? 'Ảnh lì xì của bạn' : `Lì xì cho ${tree.name}`} <Icon e="li-xi-mai" className="title-icon" /></h2>
             <img className="lixi-full" src={giftUrl} alt={`Ảnh lì xì của ${tree.name}`} />
             {isOwner ? (
               <div className="lixi-owner">

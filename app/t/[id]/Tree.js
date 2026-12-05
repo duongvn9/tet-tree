@@ -8,6 +8,7 @@ import Pencil from '../../components/Pencil';
 import LinkIcon from '../../components/LinkIcon';
 import Arrow from '../../components/Arrow';
 import { anchorsFor } from '../../components/Blossom3D';
+import { removeGift, setGift } from '../../actions';
 
 const PER_PAGE = 12;
 // Hanging spots come from the model (Blossom3D anchorsFor, world units). Three3D frames the 3:4 box as world y 1.175 (top)
@@ -33,12 +34,31 @@ function flatSlots(spots, reach) {
   return picked;
 }
 
-export default function Tree({ tree, wishes, isOwner, signedIn, initialView, sent }) {
+// A phone photo (often 3-12 MB) shrunk in the browser to at most 1200 px, WebP (JPEG where the browser can't make WebP):
+// ~100-300 KB, fast to send on mobile data, and the EXIF (place, phone) is dropped.
+async function shrinkImage(file, max = 1200) {
+  const img = await createImageBitmap(file);
+  const k = Math.min(1, max / Math.max(img.width, img.height));
+  const c = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * k), height: Math.round(img.height * k) });
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; // see-through PNGs go on white, as JPEG has no transparency
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, 0, 0, c.width, c.height);
+  img.close();
+  const blob = (type, q) => new Promise((done) => c.toBlob(done, type, q));
+  const webp = await blob('image/webp', 0.82);
+  return webp?.type === 'image/webp' ? webp : blob('image/jpeg', 0.85);
+}
+
+export default function Tree({ tree, giftOn, gift, wishes, isOwner, signedIn, initialView, sent }) {
   const [view, setView] = useState(initialView);
   const [page, setPage] = useState(0);
   const [rot, setRot] = useState(0);
   const [open, setOpen] = useState(null);
   const [menu, setMenu] = useState(false);
+  const [giftOpen, setGiftOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef(null);
   const [toast, setToast] = useState(sent ? 'Đã treo lời chúc lên cây! 🧧' : '');
   const drag = useRef({ active: false, moved: false, x: 0 });
   const pages = Math.max(1, Math.ceil(wishes.length / PER_PAGE));
@@ -59,7 +79,7 @@ export default function Tree({ tree, wishes, isOwner, signedIn, initialView, sen
   }, [toast]);
 
   useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && (setOpen(null), setMenu(false));
+    const onKey = (e) => e.key === 'Escape' && (setOpen(null), setMenu(false), setGiftOpen(false));
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
   }, []);
@@ -113,6 +133,30 @@ export default function Tree({ tree, wishes, isOwner, signedIn, initialView, sen
       prompt('Copy link này:', text);
     }
   };
+  const giftUrl = `/t/${tree.id}/lixi?v=${gift}`;
+  const uploadGift = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = ''; // picking the same file again still fires onChange
+    if (!file) return;
+    setUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append('photo', await shrinkImage(file));
+      const res = await setGift(tree.id, fd);
+      setToast(res?.error ?? 'Đã treo ảnh lì xì lên cây! 🧧');
+      if (res?.ok) setGiftOpen(false);
+    } catch {
+      setToast('Không đọc được ảnh này, thử ảnh JPG hoặc PNG nhé.');
+    } finally {
+      setUploading(false);
+    }
+  };
+  const dropGift = async () => {
+    setGiftOpen(false);
+    await removeGift(tree.id);
+    setToast('Đã gỡ ảnh lì xì.');
+  };
+
   const shareLink = () => copy(`${location.origin}/t/${tree.id}`, 'Đã copy link! Gửi cho bạn bè nhé 💌');
 
   return (
@@ -170,6 +214,20 @@ export default function Tree({ tree, wishes, isOwner, signedIn, initialView, sen
                 </button>
               );
             })}
+            {giftOn && (gift || isOwner) && (
+              <button
+                className={`lixi${gift ? '' : ' empty'}${uploading ? ' busy' : ''}`}
+                onClick={() => !drag.current.moved && (gift ? setGiftOpen(true) : fileRef.current.click())}
+                aria-label={gift ? `Lì xì cho ${tree.name}` : 'Thêm ảnh lì xì'}
+                disabled={uploading}
+              >
+                <span className="lixi-card">
+                  {gift ? <img src={giftUrl} alt="" draggable={false} /> : <span className="lixi-plus" aria-hidden>+</span>}
+                  <span className="lixi-tag">{uploading ? 'Đang tải…' : gift ? 'Lì xì' : 'Thêm ảnh'}</span>
+                </span>
+                <Icon e="li-xi-mai" className="lixi-badge" />
+              </button>
+            )}
           </TreeArt>
         </div>
 
@@ -198,6 +256,26 @@ export default function Tree({ tree, wishes, isOwner, signedIn, initialView, sen
           </div>
         </div>
       </Scene>
+
+      {isOwner && <input ref={fileRef} type="file" accept="image/*" hidden onChange={uploadGift} />}
+
+      {giftOpen && gift && (
+        <div className="modal-backdrop" onClick={() => setGiftOpen(false)}>
+          <div className="modal lixi-modal" role="dialog" aria-modal="true" aria-label={`Lì xì cho ${tree.name}`} onClick={(e) => e.stopPropagation()}>
+            <button className="icon-btn bare close" onClick={() => setGiftOpen(false)} aria-label="Đóng" autoFocus>✕</button>
+            <h2>{isOwner ? 'Ảnh lì xì của bạn' : `Lì xì cho ${tree.name} 🧧`}</h2>
+            <img className="lixi-full" src={giftUrl} alt={`Ảnh lì xì của ${tree.name}`} />
+            {isOwner ? (
+              <div className="lixi-owner">
+                <button className="btn btn-dark" onClick={() => fileRef.current.click()} disabled={uploading}>{uploading ? 'Đang tải…' : 'Đổi ảnh'}</button>
+                <button className="link-btn" onClick={dropGift}>Gỡ ảnh</button>
+              </div>
+            ) : (
+              <p className="sub">Quét mã hoặc nhấn giữ để lưu ảnh nhé!</p>
+            )}
+          </div>
+        </div>
+      )}
 
       {toast && <div className="toast" role="status">{toast}</div>}
 

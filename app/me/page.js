@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import sql from '../../lib/db';
 import { getSession } from '../../lib/session';
-import { setNotify, signOut } from '../actions';
+import { setNotify, setShowGift, signOut } from '../actions';
 import { BRAND, TREE_STYLES } from '../catalog';
 import Pencil from '../components/Pencil';
 import Arrow from '../components/Arrow';
@@ -16,7 +16,7 @@ export default async function MyTrees() {
     sql`SELECT t.id, t.name, t.style, count(w.id)::int AS wishes
         FROM trees t LEFT JOIN wishes w ON w.tree_id = t.id
         WHERE t.owner_uid = ${me.uid} GROUP BY t.id ORDER BY t.created_at DESC`,
-    sql`SELECT email, notify_wishes FROM users WHERE uid = ${me.uid}`,
+    sql`SELECT email, notify_wishes, show_gift FROM users WHERE uid = ${me.uid}`,
   ]);
   return (
     <div className="me-page">
@@ -34,6 +34,12 @@ export default async function MyTrees() {
         <form action={setNotify.bind(null, !user.notify_wishes)} className="notify-row">
           <span id="notify-lbl">Email báo khi có lời chúc mới<small>{user.email}</small></span>
           <button className="switch" role="switch" aria-checked={user.notify_wishes} aria-labelledby="notify-lbl" />
+        </form>
+      )}
+      {user && (
+        <form action={setShowGift.bind(null, !user.show_gift)} className="notify-row">
+          <span id="gift-lbl">Hiện ô lì xì dưới gốc cây<small>Ô ảnh để bạn bè lì xì chúc Tết</small></span>
+          <button className="switch" role="switch" aria-checked={user.show_gift} aria-labelledby="gift-lbl" />
         </form>
       )}
       {trees.length === 0 ? (

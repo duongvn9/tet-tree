@@ -6,6 +6,7 @@ import { after } from 'next/server';
 import sql from '../lib/db';
 import { notifyOwner } from '../lib/mail';
 import { clearSession, getSession, setSession, unsubscribeUid, verifyFirebaseToken } from '../lib/session';
+import { imageType } from '../lib/imageType.mjs';
 import { ORNAMENTS, SCENES, TREE_STYLES } from './catalog';
 
 const clean = (v, max) => String(v ?? '').trim().slice(0, max);
@@ -62,6 +63,28 @@ export async function updateTree(id, formData) {
   redirect(`/t/${encodeURIComponent(String(id))}`);
 }
 
+// The owner's lì xì photo. The browser already shrank it; here only the size, the real image type and the owner are checked.
+export async function setGift(treeId, formData) {
+  const me = await getSession();
+  const file = formData.get('photo');
+  if (!me || !(file instanceof Blob) || file.size > 900_000) return { error: 'Ảnh quá lớn, thử ảnh khác nhé.' };
+  const buf = Buffer.from(await file.arrayBuffer());
+  const type = imageType(buf);
+  if (!type) return { error: 'Chỉ nhận ảnh JPG, PNG hoặc WebP.' };
+  const done = await sql`UPDATE trees SET gift = ${buf}, gift_type = ${type}, gift_at = now()
+                         WHERE id = ${String(treeId)} AND owner_uid = ${me.uid} RETURNING 1`;
+  if (!done.length) return { error: 'Chỉ chủ cây mới đổi được ảnh.' };
+  revalidatePath(`/t/${treeId}`);
+  return { ok: true };
+}
+
+export async function removeGift(treeId) {
+  const me = await getSession();
+  if (!me) return;
+  await sql`UPDATE trees SET gift = NULL, gift_type = NULL, gift_at = NULL WHERE id = ${String(treeId)} AND owner_uid = ${me.uid}`;
+  revalidatePath(`/t/${treeId}`);
+}
+
 export async function addWish(treeId, _prev, formData) {
   const author = clean(formData.get('author'), 30);
   const message = clean(formData.get('message'), 1000);
@@ -86,6 +109,14 @@ export async function setNotify(on) {
   if (!me) redirect('/create?next=/me');
   await sql`UPDATE users SET notify_wishes = ${on === true} WHERE uid = ${me.uid}`;
   if (on === true) await sql`UPDATE wishes SET notified = true WHERE NOT notified AND tree_id IN (SELECT id FROM trees WHERE owner_uid = ${me.uid})`;
+  revalidatePath('/me');
+}
+
+// "Cây của tôi" switch: show the lì xì box on my trees or not.
+export async function setShowGift(on) {
+  const me = await getSession();
+  if (!me) redirect('/create?next=/me');
+  await sql`UPDATE users SET show_gift = ${on === true} WHERE uid = ${me.uid}`;
   revalidatePath('/me');
 }
 

@@ -29,3 +29,9 @@ CREATE TABLE IF NOT EXISTS wishes (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS wishes_tree_id_idx ON wishes(tree_id);
+-- The owner's lì xì photo (usually a bank QR), shrunk in the browser to ~100-300 KB. gift_at doubles as its cache version.
+ALTER TABLE trees ADD COLUMN IF NOT EXISTS gift      BYTEA;
+ALTER TABLE trees ADD COLUMN IF NOT EXISTS gift_type TEXT;
+ALTER TABLE trees ADD COLUMN IF NOT EXISTS gift_at   TIMESTAMPTZ;
+-- Owner's switch on "Cây của tôi": off hides the lì xì box (and photo) on all their trees.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS show_gift BOOLEAN NOT NULL DEFAULT true;

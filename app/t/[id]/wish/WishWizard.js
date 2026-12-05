@@ -6,6 +6,7 @@ import TreeArt from '../../../components/TreeArt';
 import WizardHeader from '../../../components/WizardHeader';
 import Icon from '../../../components/Icon';
 import Arrow from '../../../components/Arrow';
+import { asset } from '../../../../lib/asset';
 
 export default function WishWizard({ tree }) {
   const [step, setStep] = useState(1);
@@ -19,7 +20,8 @@ export default function WishWizard({ tree }) {
   const ready = message.trim() && author.trim();
 
   return (
-    <form className="wizard" action={action}>
+    <form className="wizard wish-bg" action={action}
+      style={{ '--wbg': `url(${asset('/scenes/wish.webp')})`, '--wbg-wide': `url(${asset('/scenes/wish-wide.webp')})` }}>
       <WizardHeader title={`Lời chúc cho ${tree.name}`} step={step} total={3} onBack={step > 1 ? () => setStep(step - 1) : null} closeHref={treeHref} />
       <input type="hidden" name="message" value={message} />
       <input type="hidden" name="author" value={author} />

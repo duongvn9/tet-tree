@@ -291,3 +291,33 @@ img.three3d { width: 120%; height: 110%; } /* a replaced element does not stretc
 .my-trees .nm { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .my-trees .count { color: var(--muted); font-size: 14px; }
 .my-trees a.edit { flex: none; padding: 12px 14px; justify-content: center; }
+
+/* ---------- Lì xì photo by the pot ---------- */
+/* A small red envelope holding the owner's photo; it hops every few seconds with a gold ring, to catch the eye. */
+.lixi { position: absolute; left: 3%; bottom: 1%; z-index: 30; width: 19cqw; min-width: 62px; padding: 0; border: 0; background: none; cursor: pointer; transform-origin: 50% 100%; animation: lixi-hop 3.2s ease-in-out infinite; }
+.tree-art.loading > .lixi { opacity: 0; pointer-events: none; }
+.lixi-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 6px 5px; border-radius: 10px; background: linear-gradient(160deg, #e94a3a, #a3141a); box-shadow: inset 0 0 0 2px #f3cf7d, 0 10px 20px rgba(0, 0, 0, 0.35); }
+.lixi-card img, .lixi-plus { width: 100%; aspect-ratio: 1; border-radius: 6px; object-fit: cover; background: #fff7e6; }
+.lixi-plus { display: grid; place-items: center; color: #a3141a; font-size: 30px; font-weight: 700; background: rgba(255, 247, 230, 0.85); border: 2px dashed #a3141a; }
+.lixi-tag { color: #ffe3a0; font-size: max(11px, 3.4cqw); font-weight: 800; letter-spacing: 0.02em; text-shadow: 0 1px 0 #6d0c10; white-space: nowrap; }
+.lixi-badge { position: absolute; top: -18%; right: -22%; width: 48%; transform: rotate(18deg); filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.4)); animation: lixi-wiggle 3.2s ease-in-out infinite; }
+.lixi::after { content: ""; position: absolute; inset: 0; border-radius: 12px; box-shadow: 0 0 0 0 rgba(243, 207, 125, 0.8); animation: lixi-ring 3.2s ease-out infinite; pointer-events: none; }
+.lixi.busy { animation: none; opacity: 0.75; cursor: progress; }
+.lixi:hover, .lixi:focus-visible { animation-play-state: paused; }
+@keyframes lixi-hop {
+  0%, 55%, 100% { transform: translateY(0) rotate(-5deg); }
+  63% { transform: translateY(-22%) rotate(3deg) scale(1.04); }
+  71% { transform: translateY(0) rotate(-6deg) scale(1.02, 0.96); }
+  78% { transform: translateY(-9%) rotate(-2deg); }
+  85% { transform: translateY(0) rotate(-5deg); }
+}
+@keyframes lixi-wiggle { 0%, 55%, 100% { transform: rotate(18deg); } 63% { transform: rotate(-6deg); } 75% { transform: rotate(26deg); } 85% { transform: rotate(18deg); } }
+@keyframes lixi-ring { 0%, 70% { box-shadow: 0 0 0 0 rgba(243, 207, 125, 0.8); } 100% { box-shadow: 0 0 0 14px rgba(243, 207, 125, 0); } }
+@media (prefers-reduced-motion: reduce) { .lixi, .lixi-badge, .lixi::after { animation: none; } }
+.lixi-modal { width: min(420px, 100%); }
+.lixi-full { display: block; width: 100%; max-height: 62svh; object-fit: contain; margin: 6px 0 4px; border-radius: 16px; background: #fff; }
+.lixi-owner { display: flex; align-items: center; gap: 16px; margin-top: 6px; }
+
+/* Wish wizard: painted red paper with mai and đào in the corners (public/scenes/wish*.webp); the middle is left plain for the form. */
+.wish-bg { background: var(--wbg) center top / cover no-repeat var(--bg); }
+@media (min-aspect-ratio: 1/1) { .wish-bg { background-image: var(--wbg-wide); } }

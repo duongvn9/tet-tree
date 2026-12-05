@@ -1,8 +1,8 @@
-import { newYearHtml } from '../../../lib/newYear.mjs';
+import { newYearCard, newYearHtml } from '../../../lib/newYear.mjs';
 
-// What the giao thừa email looks like, with a sample name: /preview/newyear.
+// The giao thừa email as it arrives: /preview/newyear. The card it is rendered from: /preview/newyear?card.
 export function GET(req) {
   const url = new URL(req.url);
-  const html = newYearHtml({ year: 2027, name: 'Dương Vũ', site: url.origin });
-  return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+  const make = url.searchParams.has('card') ? newYearCard : newYearHtml;
+  return new Response(make({ year: 2027, site: url.origin }), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }

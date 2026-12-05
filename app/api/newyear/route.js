@@ -19,8 +19,8 @@ export async function GET(req) {
   if (!tet || (!test && tet - Date.now() > AHEAD)) return Response.json({ scheduled: 0, tet });
 
   const users = test
-    ? await sql`SELECT uid, email, name FROM users WHERE email = ${test}`
-    : await sql`SELECT uid, email, name FROM users
+    ? await sql`SELECT uid, email FROM users WHERE email = ${test}`
+    : await sql`SELECT uid, email FROM users
         WHERE email IS NOT NULL AND notify_wishes AND greeted_for IS DISTINCT FROM ${tet} LIMIT 100`;
   if (!users.length) return Response.json({ scheduled: 0, tet });
 
@@ -31,7 +31,7 @@ export async function GET(req) {
       from: process.env.MAIL_FROM,
       to: u.email,
       subject: newYearSubject(year),
-      html: newYearHtml({ year, name: u.name, site: SITE }),
+      html: newYearHtml({ year, site: SITE }),
       headers: { 'List-Unsubscribe': `<${offUrl}>` }, // mail apps show their own unsubscribe button from this
       ...(test ? {} : { scheduled_at: tet.toISOString() }),
     };

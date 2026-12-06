@@ -26,6 +26,15 @@ export default function Music() {
     return stop;
   }, []);
 
+  // Hush while the page is out of sight (another tab or app, phone locked) and pick up again on return, if it was playing.
+  useEffect(() => {
+    if (!on) return;
+    const a = audio.current;
+    const sync = () => (document.hidden ? a.pause() : a.play().catch(() => {}));
+    document.addEventListener('visibilitychange', sync);
+    return () => document.removeEventListener('visibilitychange', sync);
+  }, [on]);
+
   const toggle = () => {
     if (on) {
       audio.current.pause();

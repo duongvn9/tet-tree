@@ -3,22 +3,28 @@ import { useEffect, useRef, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import Image from 'next/image';
 import { createTree } from '../actions';
-import { SCENES, TREE_STYLES } from '../catalog';
+import { HANGERS, hangerIds, SCENES, TREE_STYLES } from '../catalog';
 import Scene from '../components/Scene';
 import TreeArt from '../components/TreeArt';
+import Hangers, { hangItems, knotsFor } from '../components/Hangers';
+import { anchorsFor } from '../components/Blossom3D';
 import WizardHeader from '../components/WizardHeader';
 import Arrow from '../components/Arrow';
 import { asset } from '../../lib/asset';
 
-const STEPS = [null, 'Bạn tên là gì?', 'Chọn cây của bạn', 'Chọn phông nền'];
+const STEPS = [null, 'Bạn tên là gì?', 'Chọn cây của bạn', 'Chọn món treo', 'Chọn phông nền'];
+const HANG_STEP = 3;
 
+// Without onMove it is just the preview (the hangers step picks by tapping thumbnails).
 function Carousel({ label, index, total, onMove, children }) {
   return (
     <div className="preview-box">
       {children}
-      <button type="button" className="icon-btn pager prev" aria-label="Trước" onClick={() => onMove(-1)}><Arrow dir="left" /></button>
-      <button type="button" className="icon-btn pager next" aria-label="Sau" onClick={() => onMove(1)}><Arrow /></button>
-      <p className="carousel-label">{label} · {index + 1} / {total}</p>
+      {onMove && <>
+        <button type="button" className="icon-btn pager prev" aria-label="Trước" onClick={() => onMove(-1)}><Arrow dir="left" /></button>
+        <button type="button" className="icon-btn pager next" aria-label="Sau" onClick={() => onMove(1)}><Arrow /></button>
+      </>}
+      {onMove && <p className="carousel-label">{label} · {index + 1} / {total}</p>}
     </div>
   );
 }
@@ -45,6 +51,30 @@ function Thumbs({ list, index, onPick, label, rowRef, img, contain }) {
   );
 }
 
+// The hangers: a tap hangs it on the first bare knot (lowest left, lowest right, then the next pair), or in place of the
+// last one when all are taken; a second tap takes it down.
+function HangerThumbs({ hang, setHang }) {
+  const tap = (id) => setHang((h) => {
+    const at = h.indexOf(id);
+    if (at >= 0) return h.map((x, i) => (i === at ? null : x));
+    const free = h.indexOf(null);
+    return h.map((x, i) => (i === (free >= 0 ? free : h.length - 1) ? id : x));
+  });
+  return (
+    <div className="thumb-row wrap" role="group" aria-label="Món treo, chọn tối đa 4">
+      {HANGERS.map((item) => {
+        const side = hang.indexOf(item.id);
+        return (
+          <button key={item.id} type="button" aria-pressed={side >= 0} className={side >= 0 ? 'on' : ''} onClick={() => tap(item.id)}>
+            <Image className="sw contain" src={asset(`/hangers/${item.id}-thumb.webp`)} width={80} height={80} alt="" draggable={false} />
+            <span>{item.name}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 // Creates a tree, or edits one when `tree` (its saved fields) and `action` (updateTree bound to its id) are given.
 export default function CreateWizard({ initialStyle, initialName = '', tree, action }) {
   const editing = !!tree;
@@ -54,6 +84,10 @@ export default function CreateWizard({ initialStyle, initialName = '', tree, act
   const style = TREE_STYLES[styleI];
   const [sceneI, setSceneI] = useState(indexOr(SCENES.findIndex((s) => s.id === tree?.scene), 0));
   const scene = SCENES[sceneI];
+  const [hang, setHang] = useState(hangerIds(tree?.hangers ?? 'de-phuc,de-tai')); // one id per knot, null for bare
+  // The pair on the still front view of the picked tree, as it will hang on the tree page.
+  const spots = anchorsFor(style.id);
+  const reach = Math.max(...spots.map(([x, , z]) => Math.hypot(x, z)));
   const cycle = (set, i, len) => (d) => set((i + d + len) % len);
   const thumbRow = useRef(null);
   // Keep the picked thumbnail in view when the carousel arrows move past the visible ones.
@@ -61,6 +95,7 @@ export default function CreateWizard({ initialStyle, initialName = '', tree, act
 
   const pick = [null, null,
     { list: TREE_STYLES, index: styleI, set: setStyleI, label: 'Kiểu cây', img: (s) => asset(`/trees/${s.id}.webp`), contain: true },
+    null, // the hangers step has its own picker
     { list: SCENES, index: sceneI, set: setSceneI, label: 'Phông nền', img: (s) => asset(`/scenes/${s.id}.webp`) },
   ][step];
 
@@ -70,6 +105,7 @@ export default function CreateWizard({ initialStyle, initialName = '', tree, act
       <input type="hidden" name="name" value={name} />
       <input type="hidden" name="style" value={style.id} />
       <input type="hidden" name="scene" value={scene.id} />
+      <input type="hidden" name="hangers" value={hang.map((id) => id ?? '').join(',')} />
 
       <div className="wiz-body wide">
         <h2 className="step-title">{STEPS[step]}</h2>
@@ -90,14 +126,20 @@ export default function CreateWizard({ initialStyle, initialName = '', tree, act
             </div>
           </>
         )}
-        {pick && (
+        {(pick || step === HANG_STEP) && (
           <>
-            <Carousel label={pick.list[pick.index].name} index={pick.index} total={pick.list.length} onMove={cycle(pick.set, pick.index, pick.list.length)}>
+            <Carousel {...(pick
+              ? { label: pick.list[pick.index].name, index: pick.index, total: pick.list.length, onMove: cycle(pick.set, pick.index, pick.list.length) }
+              : {})}>
               <Scene scene={scene.id}>
-                <TreeArt style={style.id} className="preview-tree" />
+                <TreeArt style={style.id} className="preview-tree" flat={step === HANG_STEP}>
+                  {step === HANG_STEP && <Hangers flat items={hangItems(hang, knotsFor(spots), 0, reach)} />}
+                </TreeArt>
               </Scene>
             </Carousel>
-            <Thumbs list={pick.list} index={pick.index} onPick={pick.set} label={pick.label} rowRef={thumbRow} img={pick.img} contain={pick.contain} />
+            {pick
+              ? <Thumbs list={pick.list} index={pick.index} onPick={pick.set} label={pick.label} rowRef={thumbRow} img={pick.img} contain={pick.contain} />
+              : <HangerThumbs hang={hang} setHang={setHang} />}
           </>
         )}
       </div>

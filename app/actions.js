@@ -7,7 +7,7 @@ import sql from '../lib/db';
 import { notifyOwner } from '../lib/mail';
 import { clearSession, getSession, setSession, unsubscribeUid, verifyFirebaseToken } from '../lib/session';
 import { imageType } from '../lib/imageType.mjs';
-import { ORNAMENTS, SCENES, TREE_STYLES } from './catalog';
+import { hangerIds, ORNAMENTS, SCENES, TREE_STYLES } from './catalog';
 
 const clean = (v, max) => String(v ?? '').trim().slice(0, max);
 const oneOf = (list, v) => (list.includes(v) ? v : list[0]);
@@ -38,7 +38,8 @@ function treeFields(formData) {
   const style = oneOf(TREE_STYLES.map((s) => s.id), formData.get('style'));
   const topper = TREE_STYLES.find((s) => s.id === style).pot; // the pot comes with the tree, not picked
   const scene = oneOf(SCENES.map((s) => s.id), formData.get('scene'));
-  return { name, style, topper, scene };
+  const hangers = hangerIds(formData.get('hangers')).map((id) => id ?? '').join(',');
+  return { name, style, topper, scene, hangers };
 }
 
 export async function createTree(formData) {
@@ -47,17 +48,17 @@ export async function createTree(formData) {
   const t = treeFields(formData);
   if (!t) return;
   const id = randomBytes(5).toString('base64url'); // 7 chars
-  await sql`INSERT INTO trees (id, name, style, topper, scene, owner_uid)
-            VALUES (${id}, ${t.name}, ${t.style}, ${t.topper}, ${t.scene}, ${me.uid})`;
+  await sql`INSERT INTO trees (id, name, style, topper, scene, hangers, owner_uid)
+            VALUES (${id}, ${t.name}, ${t.style}, ${t.topper}, ${t.scene}, ${t.hangers}, ${me.uid})`;
   redirect(`/t/${id}`);
 }
 
-// Same link, new look: only the signed-in owner can change name, tree and scene. Wishes stay.
+// Same link, new look: only the signed-in owner can change name, tree, decorations and scene. Wishes stay.
 export async function updateTree(id, formData) {
   const me = await getSession();
   const t = treeFields(formData);
   if (me && t) {
-    await sql`UPDATE trees SET name = ${t.name}, style = ${t.style}, topper = ${t.topper}, scene = ${t.scene}
+    await sql`UPDATE trees SET name = ${t.name}, style = ${t.style}, topper = ${t.topper}, scene = ${t.scene}, hangers = ${t.hangers}
               WHERE id = ${String(id)} AND owner_uid = ${me.uid}`;
   }
   redirect(`/t/${encodeURIComponent(String(id))}`);

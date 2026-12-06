@@ -229,7 +229,9 @@ function taperedTube(THREE, b, rand, s, k, flare = 0) {
       const idx = i * (radial + 1) + j;
       // Old wood: fluted bark ridges that twist a little up the branch and swell into buttresses at the base.
       const groove = b.level < 2 ? Math.sin((j / radial) * Math.PI * 2 * ridges + t * 4) : 0;
-      const bump = b.level < 2 ? 1 + (0.07 + 0.16 * (1 - t) ** 4 * flare) * groove + 0.06 * (rand() - 0.5) : 1;
+      // and at the very foot a few root buttresses splay out, so the trunk grips the soil instead of standing like a post.
+      const buttress = flare * 0.45 * (1 - t) ** 6 * Math.max(0, Math.sin((j / radial) * Math.PI * 2 * 5 + 1.3)) ** 2;
+      const bump = b.level < 2 ? 1 + (0.07 + 0.16 * (1 - t) ** 4 * flare) * groove + buttress + 0.06 * (rand() - 0.5) : 1;
       v.fromBufferAttribute(pos, idx).sub(P).multiplyScalar(r * bump).add(P);
       pos.setXYZ(idx, v.x, v.y, v.z);
       c.copy(bark[0]).lerp(bark[1], rand()).multiplyScalar((0.8 + 0.4 * rand()) * (1 + 0.18 * groove)); // grooves darker
@@ -796,6 +798,14 @@ const DOME = Array.from({ length: MAX_ANCHORS }, (_, i) => {
   return [Math.sin(a) * r, y, Math.cos(a) * r];
 });
 // [x, y, z] spots in the model's turning frame, filled once the model is built (after onReady).
+// A model spot [x, y, z] (world units) to the tree box: top/left in %, z = depth -1 back .. 1 front. Three3D frames the 3:4
+// box as world y 1.175 (top) .. -0.075 and x ±0.46875; turning by rot is three.js's rotation.y. reach = the widest spot.
+export function toBox([x, y, z], rot, reach) {
+  const c = Math.cos(rot);
+  const s = Math.sin(rot);
+  return { top: ((1.175 - y) / 1.25) * 100, left: 50 + ((x * c + z * s) / 0.9375) * 100, z: (z * c - x * s) / reach };
+}
+
 export const anchorsFor = (style) => ANCHORS[style] ?? PRE[style] ?? DOME;
 
 // Every tree stands in its own style's pot (TREE_STYLES in catalog), also older trees saved with another pot.

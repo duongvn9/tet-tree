@@ -37,3 +37,12 @@ ALTER TABLE trees ADD COLUMN IF NOT EXISTS gift_at   TIMESTAMPTZ;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS show_gift BOOLEAN NOT NULL DEFAULT true;
 -- The Tết (its 00:00 mùng 1) whose New Year email is already scheduled for this user, so the daily job never sends it twice.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS greeted_for TIMESTAMPTZ;
+-- The decorations hanging from the lowest branches: catalog HANGERS ids, one per knot (Hangers.js knotsFor), '' where bare.
+ALTER TABLE trees ADD COLUMN IF NOT EXISTS hangers TEXT NOT NULL DEFAULT 'de-phuc,de-tai';
+ALTER TABLE trees ALTER COLUMN hangers SET DEFAULT 'de-phuc,de-tai';
+-- Before each side was picked on its own, one id named a pair; those never have a comma.
+UPDATE trees SET hangers = CASE hangers
+    WHEN 'de' THEN 'de-phuc,de-tai' WHEN 'de-phuc' THEN 'de-phuc,de-tai' WHEN 'de-tai' THEN 'de-tai,de-tai'
+    WHEN 'doi' THEN 'doi-phuc-loc,doi-an-khang' WHEN 'den' THEN 'den-chuoi,den-chuoi' WHEN 'phao' THEN 'day-phao,day-phao'
+    WHEN 'ca' THEN 'ca-chep-trai,ca-chep-phai' WHEN 'lixi' THEN 'chuoi-li-xi,chuoi-li-xi' ELSE ',' END
+  WHERE hangers NOT LIKE '%,%';

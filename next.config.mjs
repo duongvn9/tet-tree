@@ -15,10 +15,10 @@ const v = hash.digest('hex').slice(0, 10);
 export default (phase) => ({
   env: { NEXT_PUBLIC_ASSET_V: v },
   // next/image (wizard thumbnails) only for these folders, and only at the current version.
-  images: { localPatterns: ['/scenes/**', '/trees/**'].map((pathname) => ({ pathname, search: `?v=${v}` })) },
+  images: { localPatterns: ['/hangers/**', '/scenes/**', '/trees/**'].map((pathname) => ({ pathname, search: `?v=${v}` })) },
   async headers() {
     if (phase === PHASE_DEVELOPMENT_SERVER) return []; // files get swapped in place while working
     const forever = [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }];
-    return ['icons', 'music', 'pots', 'scenes', 'trees'].map((d) => ({ source: `/${d}/:path*`, headers: forever }));
+    return ['hangers', 'icons', 'music', 'pots', 'scenes', 'trees'].map((d) => ({ source: `/${d}/:path*`, headers: forever }));
   },
 });

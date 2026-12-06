@@ -5,20 +5,15 @@ import { useRouter } from 'next/navigation';
 import Scene from '../../components/Scene';
 import TreeArt from '../../components/TreeArt';
 import Icon from '../../components/Icon';
+import Hangers, { hangItems, knotsAround, knotsFor } from '../../components/Hangers';
 import Pencil from '../../components/Pencil';
 import LinkIcon from '../../components/LinkIcon';
 import Arrow from '../../components/Arrow';
-import { anchorsFor } from '../../components/Blossom3D';
+import { anchorsFor, toBox } from '../../components/Blossom3D';
+import { hangerIds } from '../../catalog';
 import { removeGift, setGift } from '../../actions';
 
 const PER_PAGE = 12;
-// Hanging spots come from the model (Blossom3D anchorsFor, world units). Three3D frames the 3:4 box as world y 1.175 (top)
-// .. -0.075 and x ±0.46875; turning by rot is three.js's rotation.y. z is depth, -1 back .. 1 front.
-function toBox([x, y, z], rot, reach) {
-  const c = Math.cos(rot);
-  const s = Math.sin(rot);
-  return { top: ((1.175 - y) / 1.25) * 100, left: 50 + ((x * c + z * s) / 0.9375) * 100, z: (z * c - x * s) / reach };
-}
 
 // 2D: the still front view. Spots facing the viewer, picked farthest-first on screen so one page spreads over the crown.
 function flatSlots(spots, reach) {
@@ -68,7 +63,16 @@ export default function Tree({ tree, giftOn, gift, wishes, isOwner, opensIn, sig
   const wishHref = `/t/${tree.id}/wish`;
   const spots = anchorsFor(tree.style);
   const reach = Math.max(...spots.map(([x, , z]) => Math.hypot(x, z)));
-  const slots = flatSlots(spots, reach);
+  const hang = hangerIds(tree.hangers);
+  const knots = view === '3d' ? knotsAround(spots) : knotsFor(spots); // all round the turning tree, or along its front
+  // Wish cards keep out of the room each used hanger takes, from its knot down its length (~0.34) and a card's height above,
+  // and as wide as half a hanger (swinging) plus half a card: across the screen in the flat view, all round in 3D. The same
+  // spots in both views, so the cards don't jump when switching.
+  const clear = (p, k, flat) => !k || p[1] > k[1] + 0.1 || p[1] < k[1] - 0.38 || (flat ? p[2] <= 0 || Math.abs(p[0] - k[0]) > 0.15 : Math.hypot(p[0] - k[0], p[2] - k[2]) > 0.17);
+  const flatKnots = knotsFor(spots).filter((k, i) => hang[i]);
+  const roundKnots = knotsAround(spots).filter((k, i) => hang[i]);
+  const free = spots.filter((p) => flatKnots.every((k) => clear(p, k, true)) && roundKnots.every((k) => clear(p, k, false)));
+  const slots = flatSlots(free, reach);
 
   useEffect(() => {
     if (sent) history.replaceState(null, '', location.pathname + location.search.replace(/[?&]sent=1/, ''));
@@ -178,7 +182,7 @@ export default function Tree({ tree, giftOn, gift, wishes, isOwner, opensIn, sig
       <Scene scene={tree.scene}>
         <header className="topbar">
           <div className="topbar-l">
-            <Link href="/" className="icon-btn bare" aria-label="Trang chủ"><Arrow dir="left" /></Link>
+            <Link href="/" className="icon-btn glass" aria-label="Trang chủ"><Arrow dir="left" /></Link>
             <div className="owner-pill">
               <span className="avatar" aria-hidden><Icon e="🌸" /></span>
               <span className="nm">{tree.name}</span>
@@ -211,8 +215,9 @@ export default function Tree({ tree, giftOn, gift, wishes, isOwner, opensIn, sig
 
         <div className={`stage v${view}`} onPointerDown={onPointerDown}>
           <TreeArt style={tree.style} rot={rot} flat={view === '2d'}>
+            <Hangers flat={view === '2d'} items={hangItems(hang, knots, view === '3d' ? rot : 0, reach)} />
             {shown.map((w, i) => {
-              const p = view === '2d' ? slots[i] : toBox(spots[i % spots.length], rot, reach);
+              const p = view === '2d' ? slots[i] : toBox(free[i % free.length], rot, reach);
               return (
                 <button
                   key={w.id}

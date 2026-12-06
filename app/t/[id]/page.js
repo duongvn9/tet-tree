@@ -7,7 +7,7 @@ import { BRAND } from '../../catalog';
 import Tree from './Tree';
 
 // One query per request, shared by the metadata and the page.
-const getTree = cache(async (id) => (await sql`SELECT t.id, t.name, t.style, t.scene, t.owner_uid, t.created_at, t.gift_at, coalesce(u.show_gift, true) AS show_gift
+const getTree = cache(async (id) => (await sql`SELECT t.id, t.name, t.style, t.scene, t.hangers, t.owner_uid, t.created_at, t.gift_at, coalesce(u.show_gift, true) AS show_gift
   FROM trees t LEFT JOIN users u ON u.uid = t.owner_uid WHERE t.id = ${id}`)[0]);
 
 export async function generateMetadata({ params }) {
@@ -37,7 +37,7 @@ export default async function TreePage({ params, searchParams }) {
   const msLeft = opensAt(tree.created_at) - Date.now();
   return (
     <Tree
-      tree={{ id: tree.id, name: tree.name, style: tree.style, scene: tree.scene }}
+      tree={{ id: tree.id, name: tree.name, style: tree.style, scene: tree.scene, hangers: tree.hangers }}
       giftOn={tree.show_gift}
       gift={tree.show_gift ? tree.gift_at?.getTime() ?? null : null}
       wishes={wishes}

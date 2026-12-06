@@ -48,3 +48,21 @@ export const PROMPTS = [
   ['cam-on', 'Cảm ơn bạn', 'Cảm ơn bạn vì '],
   ['xuan-2027', 'Hẹn năm mới', 'Năm mới mình hẹn bạn cùng '],
 ];
+
+// Decorations that hang from the two lowest branches and sway (Hangers.js). r = width / height of the picture, printed by
+// scripts/cut-hangers.mjs, so each is sized by its height. The fish face the trunk when hung on their own side.
+export const HANGERS = [
+  { id: 'de-phuc', name: 'Dê Phúc', r: 0.508 },
+  { id: 'de-tai', name: 'Dê Tài', r: 0.506 },
+  { id: 'doi-phuc-loc', name: 'Phúc Lộc', r: 0.263 },
+  { id: 'doi-an-khang', name: 'An Khang', r: 0.264 },
+  { id: 'den-chuoi', name: 'Đèn lồng', r: 0.445 },
+  { id: 'day-phao', name: 'Dây pháo', r: 0.309 },
+  { id: 'ca-chep-trai', name: 'Cá chép trái', r: 0.519 },
+  { id: 'ca-chep-phai', name: 'Cá chép phải', r: 0.506 },
+  { id: 'chuoi-li-xi', name: 'Chuỗi lì xì', r: 0.142 },
+];
+// trees.hangers: the picked id per knot (Hangers.js knotsFor: left, right, left 2, right 2), comma-joined, '' where nothing
+// hangs. Parsed to 4 entries, null for empty or unknown.
+export const HANGER_SLOTS = 4;
+export const hangerIds = (s) => String(s ?? '').split(',').concat(Array(HANGER_SLOTS).fill('')).slice(0, HANGER_SLOTS).map((id) => (HANGERS.some((h) => h.id === id) ? id : null));

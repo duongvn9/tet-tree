@@ -38,9 +38,9 @@ function SaveButton({ editing }) {
 const indexOr = (i, fallback) => (i >= 0 ? i : fallback);
 
 // Row of picks under the carousel: a small optimized picture and a name each.
-function Thumbs({ list, index, onPick, label, rowRef, img, contain }) {
+function Thumbs({ list, index, onPick, label, rowRef, img, contain, wrap }) {
   return (
-    <div ref={rowRef} className="thumb-row" role="radiogroup" aria-label={label}>
+    <div ref={rowRef} className={`thumb-row${wrap ? ' wrap' : ''}`} role="radiogroup" aria-label={label}>
       {list.map((item, i) => (
         <button key={item.id} type="button" role="radio" aria-checked={i === index} className={i === index ? 'on' : ''} onClick={() => onPick(i)}>
           <Image className={`sw ${contain ? 'contain' : ''}`} src={img(item)} width={80} height={80} alt="" draggable={false} />
@@ -96,7 +96,7 @@ export default function CreateWizard({ initialStyle, initialName = '', tree, act
   const pick = [null, null,
     { list: TREE_STYLES, index: styleI, set: setStyleI, label: 'Kiểu cây', img: (s) => asset(`/trees/${s.id}.webp`), contain: true },
     null, // the hangers step has its own picker
-    { list: SCENES, index: sceneI, set: setSceneI, label: 'Phông nền', img: (s) => asset(`/scenes/${s.id}.webp`) },
+    { list: SCENES, index: sceneI, set: setSceneI, label: 'Phông nền', img: (s) => asset(`/scenes/${s.id}.webp`), wrap: true },
   ][step];
 
   return (
@@ -138,7 +138,7 @@ export default function CreateWizard({ initialStyle, initialName = '', tree, act
               </Scene>
             </Carousel>
             {pick
-              ? <Thumbs list={pick.list} index={pick.index} onPick={pick.set} label={pick.label} rowRef={thumbRow} img={pick.img} contain={pick.contain} />
+              ? <Thumbs list={pick.list} index={pick.index} onPick={pick.set} label={pick.label} rowRef={thumbRow} img={pick.img} contain={pick.contain} wrap={pick.wrap} />
               : <HangerThumbs hang={hang} setHang={setHang} />}
           </>
         )}

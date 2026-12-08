@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeCard, createDeck, handPoints } from './cards.js';
+import { canExtend, canWin, findBestMelds, findEatMelds, isMeld, isRun, isSet } from './melds.js';
+
+const c = (rank, suit) => makeCard(rank, suit);
+
+test('the deck has 52 unique cards', () => {
+  const deck = createDeck();
+  assert.equal(deck.length, 52);
+  assert.equal(new Set(deck.map((x) => x.id)).size, 52);
+});
+
+test('sets: 3 or 4 of one rank with different suits', () => {
+  assert.ok(isSet([c(7, 'S'), c(7, 'H'), c(7, 'D')]));
+  assert.ok(isSet([c(7, 'S'), c(7, 'H'), c(7, 'D'), c(7, 'C')]));
+  assert.ok(!isSet([c(7, 'S'), c(7, 'H')]));
+  assert.ok(!isSet([c(7, 'S'), c(7, 'H'), c(8, 'D')]));
+});
+
+test('runs: 3+ consecutive cards of one suit, ace is low only', () => {
+  assert.ok(isRun([c(3, 'H'), c(4, 'H'), c(5, 'H')]));
+  assert.ok(isRun([c(5, 'H'), c(3, 'H'), c(4, 'H'), c(6, 'H')]));
+  assert.ok(isRun([c(1, 'S'), c(2, 'S'), c(3, 'S')]));
+  assert.ok(!isRun([c(12, 'S'), c(13, 'S'), c(1, 'S')]));
+  assert.ok(!isRun([c(3, 'H'), c(4, 'S'), c(5, 'H')]));
+  assert.ok(!isRun([c(3, 'H'), c(5, 'H'), c(6, 'H')]));
+});
+
+test('canExtend adds to either end of a run and up to 4 of a set', () => {
+  const run = [c(4, 'D'), c(5, 'D'), c(6, 'D')];
+  assert.ok(canExtend(run, c(3, 'D')));
+  assert.ok(canExtend(run, c(7, 'D')));
+  assert.ok(!canExtend(run, c(8, 'D')));
+  assert.ok(!canExtend(run, c(7, 'H')));
+  const set = [c(9, 'S'), c(9, 'H'), c(9, 'D')];
+  assert.ok(canExtend(set, c(9, 'C')));
+  assert.ok(!canExtend([...set, c(9, 'C')], c(9, 'C')));
+});
+
+test('best melds minimise leftover points', () => {
+  // 4S 4H 4D is a set (27 points left) and beats the run 2S 3S 4S (30 points left)
+  const hand = [c(2, 'S'), c(3, 'S'), c(4, 'S'), c(4, 'H'), c(4, 'D'), c(13, 'C'), c(9, 'C')];
+  const { melds, leftover } = findBestMelds(hand);
+  assert.equal(melds.length, 1);
+  assert.equal(handPoints(leftover), 27);
+  assert.deepEqual(leftover.map((x) => x.id).sort(), ['13C', '2S', '3S', '9C'].sort());
+});
+
+test('best melds can use two melds at once', () => {
+  const hand = [c(5, 'S'), c(5, 'H'), c(5, 'D'), c(8, 'C'), c(9, 'C'), c(10, 'C'), c(1, 'D')];
+  const { melds, leftover } = findBestMelds(hand);
+  assert.equal(melds.length, 2);
+  assert.deepEqual(leftover.map((x) => x.id), ['1D']);
+});
+
+test('canWin needs every card inside a meld', () => {
+  assert.ok(canWin([c(5, 'S'), c(5, 'H'), c(5, 'D'), c(8, 'C'), c(9, 'C'), c(10, 'C')]));
+  assert.ok(!canWin([c(5, 'S'), c(5, 'H'), c(5, 'D'), c(8, 'C'), c(9, 'C'), c(11, 'C')]));
+  assert.ok(!canWin([]));
+});
+
+test('findEatMelds lists hand cards that complete a meld with the discard', () => {
+  const hand = [c(6, 'H'), c(7, 'H'), c(6, 'S'), c(6, 'D'), c(2, 'C')];
+  const options = findEatMelds(hand, c(8, 'H'));
+  assert.deepEqual(options, [['6H', '7H']]);
+  assert.ok(findEatMelds(hand, c(6, 'C')).some((o) => o.includes('6H') && o.includes('6S')));
+  assert.equal(findEatMelds(hand, c(13, 'D')).length, 0);
+  assert.ok(isMeld([c(8, 'H'), c(6, 'H'), c(7, 'H')]));
+});

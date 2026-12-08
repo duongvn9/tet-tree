@@ -14,7 +14,7 @@ const sprites = () => ({
     server.middlewares.use('/sprites', (req, res) => {
       const rel = decodeURIComponent((req.url ?? '').split('?')[0]);
       const file = path.join(processed, rel);
-      const ok = /^\/[a-z-]+\/[a-z]+\.(png|json)$/.test(rel) && file.startsWith(processed + path.sep) && fs.existsSync(file);
+      const ok = /^\/[a-z-]+\/[a-z0-9]+\.(png|json)$/.test(rel) && file.startsWith(processed + path.sep) && fs.existsSync(file);
       if (!ok) { res.statusCode = 404; res.end('not found'); return; }
       res.setHeader('Content-Type', file.endsWith('.png') ? 'image/png' : 'application/json');
       fs.createReadStream(file).pipe(res);

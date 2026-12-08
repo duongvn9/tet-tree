@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { io as connect } from 'socket.io-client';
 import { createServer } from '../src/server.js';
-import { findBestMelds, cardPoints } from '../../shared/src/index.js';
+import { botAction } from '../../shared/src/index.js';
 
 const startServer = async (botDelayMs = 0, faceMs = 200) => {
   const server = await createServer({ port: 0, botDelayMs, faceMs });
@@ -84,20 +84,14 @@ test('the game cannot start with fewer than 4 players unless the host fills with
   } finally { await server.close(); }
 });
 
-// A very simple human: draw, throw the highest leftover card, lay down the best melds, never send.
+// A very simple human: lets the shared bot pick its move, like a player who always follows the hints.
 const autoplay = (p) => {
-  const act = (a) => emit(p.socket, 'action', a);
   const step = async (v) => {
-    const me = v.game.players[v.you];
-    if (v.game.phase === 'play' && v.game.turn === v.you) {
-      if (v.game.turnStage === 'start') return act({ type: 'draw' });
-      const { leftover } = findBestMelds(me.hand);
-      const worst = [...(leftover.length ? leftover : me.hand)].sort((x, y) => cardPoints(y) - cardPoints(x))[0];
-      return act({ type: 'discard', cardId: worst.id });
-    }
-    if (v.game.phase === 'show' && !me.shown) return act({ type: 'show', melds: findBestMelds(me.hand).melds.map((m) => m.map((c) => c.id)) });
-    if (v.game.phase === 'send' && !me.sendDone) return act({ type: 'endSend' });
-    return undefined;
+    if (v.game.phase !== 'play' || v.game.turn !== v.you) return undefined;
+    const action = botAction(v.game, v.you);
+    if (!action) return undefined;
+    const { seat, ...rest } = action;
+    return emit(p.socket, 'action', rest);
   };
   p.socket.on('state', (v) => { if (v.game) void step(v); });
   if (p.view?.game) void step(p.view);

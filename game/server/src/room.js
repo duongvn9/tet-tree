@@ -7,7 +7,7 @@ import {
 export class RoomError extends Error {}
 const fail = (message) => { throw new RoomError(message); };
 
-const ACTIONS = new Set(['draw', 'eat', 'discard', 'declareWin', 'show', 'send', 'endSend']);
+const ACTIONS = new Set(['draw', 'eat', 'discard', 'declareWin', 'show', 'send']);
 const cleanName = (name) => String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 20) || 'Người chơi';
 
 export class Room {

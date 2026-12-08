@@ -1,6 +1,8 @@
 // Chuyển `state` server gửi xuống thành trạng thái giao diện. Toàn hàm thuần, không đụng tới DOM hay PixiJS,
 // để test được bằng `node --test`. Luật lấy từ game/shared, không viết lại ở đây.
-import { canExtend, canWin, eatOptions, findBestMelds, handPoints, isMeld, SEATS } from '@tet/phom-shared';
+import {
+  canWin, eatableCard, eatOptions, findBestMelds, handPoints, isMeld, SEATS, sendTargets as sharedSendTargets,
+} from '@tet/phom-shared';
 
 export const SUIT_SYMBOL = { S: '♠', C: '♣', D: '♦', H: '♥' };
 const SUIT_ORDER = { S: 0, C: 1, D: 2, H: 3 };
@@ -19,7 +21,6 @@ export const POSITIONS = ['bottom', 'right', 'top', 'left'];
 export const relativePosition = (seat, you) => (seat - (you >= 0 ? you : 0) + SEATS) % SEATS;
 
 const nameOf = (room, seat) => room?.members.find((m) => m.seat === seat)?.name ?? `Ghế ${seat + 1}`;
-const previousSeat = (seat) => (seat + SEATS - 1) % SEATS;
 
 // Thông báo lỗi server (tiếng Anh, ổn định) -> tiếng Việt cho người chơi.
 const ERRORS = [
@@ -36,12 +37,19 @@ const ERRORS = [
   [/draw or eat before/, 'Phải bốc hoặc ăn trước khi đánh.'],
   [/cannot win now/, 'Chưa ù được lúc này.'],
   [/not all melds/, 'Bài chưa thành phỏm hết, chưa ù được.'],
-  [/not time to lay down/, 'Chưa tới lúc hạ phỏm.'],
+  [/not time to lay down/, 'Chưa tới lượt cuối, chưa hạ phỏm được.'],
+  [/lay down your melds before your last discard/, 'Lượt cuối: phải hạ phỏm trước khi đánh.'],
+  [/lay down your melds before sending/, 'Phải hạ phỏm trước rồi mới gửi bài.'],
+  [/eaten card must be laid/, 'Lá đã ăn phải nằm trong phỏm khi hạ.'],
+  [/eaten card cannot share/, 'Một phỏm không được có hai lá ăn.'],
+  [/eaten card cannot be discarded/, 'Không được đánh lá đã ăn.'],
+  [/needed for a meld with an eaten card/, 'Lá này đang giữ phỏm cho lá đã ăn, không đánh được.'],
+  [/declare ù instead/, 'Bài đã thành phỏm hết: bấm Ù!'],
+  [/keep one card/, 'Phải giữ lại một lá để đánh.'],
+  [/no such meld/, 'Không gửi vào phỏm đó được.'],
   [/already laid down/, 'Bạn đã hạ phỏm rồi.'],
   [/not a valid meld/, 'Có nhóm không phải phỏm hợp lệ.'],
   [/used twice/, 'Một lá bị dùng hai lần.'],
-  [/not time to send/, 'Chưa tới lúc gửi bài.'],
-  [/done sending/, 'Bạn đã xong phần gửi bài.'],
   [/need a meld of your own/, 'Phải có phỏm đã hạ mới được gửi bài.'],
   [/does not fit/, 'Lá này không gửi vào phỏm đó được.'],
   [/not in your hand/, 'Lá này không có trên tay bạn.'],
@@ -71,7 +79,7 @@ export function detectEvents(prev, next) {
   next.players.forEach((p, seat) => {
     const before = prev.players[seat];
     if (p.discardCount > before.discardCount) events.push({ seat, kind: 'discard', card: p.discards.at(-1) });
-    if (p.exposed.length > before.exposed.length && next.phase === 'play') events.push({ seat, kind: 'eat' });
+    if ((p.eaten?.length ?? 0) > (before.eaten?.length ?? 0)) events.push({ seat, kind: 'eat' });
     else if (prev.deckCount > next.deckCount && prev.turn === seat && prev.turnStage === 'start') events.push({ seat, kind: 'draw' });
   });
   return events;
@@ -86,9 +94,9 @@ export function deriveUi(state, local = { selected: [], pending: [] }) {
   const out = {
     screen: !room ? 'join' : !game || room.phase === 'lobby' ? 'lobby' : 'table',
     isHost: room ? room.host === you : false,
-    status: '', hint: '',
-    can: { draw: false, discard: false, win: false, group: false, ungroup: false, show: false, suggest: false, endSend: false },
-    eatChoices: [], sendTargets: [], lockedIds: [],
+    status: '', hint: '', mode: 'idle', multiSelect: false,
+    can: { draw: false, discard: false, win: false, group: false, ungroup: false, show: false, suggest: false },
+    eatChoices: [], sendTargets: [], lockedIds: [], eatenIds: [],
   };
   if (out.screen === 'lobby') {
     const humans = room.members.filter((m) => !m.isBot).length;
@@ -101,68 +109,69 @@ export function deriveUi(state, local = { selected: [], pending: [] }) {
 
   const me = game.players[you];
   const hand = me?.hand ?? [];
+  const eatenIds = me && !me.shown ? (me.eaten ?? []).map((c) => c.id) : [];
   const myTurn = game.phase === 'play' && game.turn === you;
   const pendingIds = new Set(pending.flat());
   const selectedCards = selected.map((id) => hand.find((c) => c.id === id)).filter(Boolean);
   out.lockedIds = [...pendingIds];
+  out.eatenIds = eatenIds;
 
-  if (game.phase === 'play') {
-    if (!myTurn) {
-      out.status = `Lượt của ${nameOf(room, game.turn)}`;
-    } else if (game.turnStage === 'start') {
-      out.can.draw = game.deckCount > 0;
-      const eaten = game.players[previousSeat(you)].discards.at(-1);
-      out.eatChoices = eatOptions(game, you).map((cardIds) => ({
-        cardIds,
-        label: `Ăn ${cardLabel(eaten)} với ${cardIds.map((id) => cardLabel(hand.find((c) => c.id === id))).join(' ')}`,
-      }));
-      out.status = out.eatChoices.length ? `Lượt bạn: bốc bài hoặc ăn ${cardLabel(eaten)}` : 'Lượt bạn: bốc bài';
-    } else {
-      out.can.win = canWin(hand);
-      out.can.discard = selectedCards.length === 1;
-      out.status = out.can.win ? 'Bài bạn đã thành phỏm hết, có thể Ù!' : 'Chọn một lá rồi bấm Đánh';
-    }
-  } else if (game.phase === 'show') {
-    if (me.shown) {
-      out.status = 'Đang chờ mọi người hạ phỏm';
-    } else {
-      out.status = 'Hạ phỏm: chọn các lá rồi bấm Ghép, xong thì bấm Hạ';
-      out.can.group = selectedCards.length >= 3 && !selectedCards.some((c) => pendingIds.has(c.id)) && isMeld(selectedCards);
-      out.can.ungroup = pending.length > 0;
-      out.can.show = true;
-      out.can.suggest = findBestMelds(hand).melds.length > 0;
-      const left = hand.filter((c) => !pendingIds.has(c.id));
-      out.hint = pending.length ? `Còn lại ${handPoints(left)} điểm lẻ` : `Chưa ghép phỏm nào: ${handPoints(hand)} điểm lẻ`;
-    }
-  } else if (game.phase === 'send') {
-    if (me.sendDone) {
-      out.status = 'Đang chờ mọi người gửi bài';
-    } else {
-      out.can.endSend = true;
-      if (!me.exposed.length) {
-        out.status = 'Bạn không có phỏm nên không gửi được. Bấm Xong.';
-      } else {
-        out.status = 'Gửi bài: chọn một lá, rồi chạm vào phỏm sáng lên';
-        if (selectedCards.length === 1) out.sendTargets = sendTargets(game, selectedCards[0]);
-        out.hint = selectedCards.length === 1 && !out.sendTargets.length ? 'Lá này không gửi được vào phỏm nào' : '';
-      }
-    }
-  } else if (game.phase === 'finished') {
+  if (game.phase === 'finished') {
     out.status = game.result.viaU ? `${nameOf(room, game.result.winner)} Ù!` : 'Hết ván';
+    return out;
   }
+  if (!myTurn) {
+    out.status = `Lượt của ${nameOf(room, game.turn)}${game.mustShow ? ' (lượt cuối, đang hạ phỏm)' : ''}`;
+    return out;
+  }
+
+  if (game.turnStage === 'start') {
+    out.mode = 'take';
+    out.can.draw = game.deckCount > 0;
+    const card = eatableCard(game);
+    out.eatChoices = eatOptions(game, you).map((cardIds) => ({
+      cardIds,
+      label: `Ăn ${cardLabel(card)} với ${cardIds.map((id) => cardLabel(hand.find((c) => c.id === id))).join(' ')}`,
+    }));
+    out.status = out.eatChoices.length ? `Lượt bạn: bốc bài hoặc ăn ${cardLabel(card)}` : 'Lượt bạn: bốc bài';
+    return out;
+  }
+
+  out.can.win = !me.shown && canWin(hand, eatenIds);
+  if (game.mustShow) {
+    // Lượt cuối: ghép phỏm (lá ăn phải nằm trong phỏm, mỗi phỏm tối đa một lá ăn) rồi Hạ, sau đó mới gửi và đánh.
+    out.mode = 'show';
+    out.multiSelect = true;
+    out.can.group = selectedCards.length >= 3 && !selectedCards.some((c) => pendingIds.has(c.id)) && isMeld(selectedCards)
+      && selectedCards.filter((c) => eatenIds.includes(c.id)).length <= 1;
+    out.can.ungroup = pending.length > 0;
+    out.can.suggest = Boolean(findBestMelds(hand, eatenIds)?.melds.length);
+    const loose = eatenIds.filter((id) => !pendingIds.has(id));
+    out.can.show = !loose.length && pendingIds.size < hand.length;
+    const left = hand.filter((c) => !pendingIds.has(c.id));
+    out.status = out.can.win ? 'Bài bạn đã thành phỏm hết, có thể Ù!' : 'Lượt cuối: ghép phỏm rồi bấm Hạ (không có phỏm là móm)';
+    out.hint = loose.length ? `Còn ${loose.length} lá đã ăn chưa ghép vào phỏm`
+      : pending.length ? `Còn lại ${handPoints(left)} điểm lẻ` : `Chưa ghép phỏm nào: ${handPoints(hand)} điểm lẻ`;
+    return out;
+  }
+
+  out.mode = me.shown ? 'send' : 'discard';
+  const one = selectedCards.length === 1 ? selectedCards[0] : null;
+  out.can.discard = Boolean(one) && !eatenIds.includes(one.id);
+  if (me.shown && me.exposed.length && hand.length > 1 && one) out.sendTargets = sendTargets(game, you, one);
+  if (out.can.win) out.status = 'Bài bạn đã thành phỏm hết, có thể Ù!';
+  else if (me.shown) out.status = me.exposed.length ? 'Gửi bài vào phỏm sáng lên (nếu có), rồi đánh lá cuối' : 'Móm: không gửi được, đánh lá cuối';
+  else out.status = 'Chọn một lá rồi bấm Đánh';
+  if (one && eatenIds.includes(one.id)) out.hint = 'Lá đã ăn bị khóa, không đánh được';
+  else if (me.shown && one && me.exposed.length && !out.sendTargets.length) out.hint = 'Lá này không gửi được vào phỏm nào';
   return out;
 }
 
-export function sendTargets(game, card) {
-  const out = [];
-  game.players.forEach((p) => p.exposed.forEach((meld, meldIndex) => {
-    if (canExtend(meld, card)) out.push({ targetSeat: p.seat, meldIndex });
-  }));
-  return out;
-}
+// Phỏm của người đã hạ trước mà `you` gửi được lá `card` vào.
+export const sendTargets = (game, you, card) => sharedSendTargets(game, you, card);
 
-// Gợi ý hạ phỏm: các phỏm tốt nhất từ bài trên tay (danh sách id).
-export const suggestMelds = (hand) => findBestMelds(hand).melds.map((m) => m.map((c) => c.id));
+// Gợi ý hạ phỏm: các phỏm tốt nhất từ bài trên tay, lá đã ăn mỗi lá một phỏm (danh sách id).
+export const suggestMelds = (hand, eatenIds = []) => (findBestMelds(hand, eatenIds)?.melds ?? []).map((m) => m.map((c) => c.id));
 
 // Bảng điểm cuối ván theo thứ hạng.
 export function scoreboard(state) {
@@ -172,6 +181,7 @@ export function scoreboard(state) {
   return ranking.map((seat, i) => ({
     seat, place: i + 1, name: nameOf(room, seat), points: totals[seat],
     title: seat === winner ? (viaU ? 'Ù' : 'Nhất') : seat === loser ? 'Bét' : '',
+    mom: (game.result.mom ?? []).includes(seat),
     leftover: game.players[seat].hand ?? [],
     exposed: game.players[seat].exposed,
   }));

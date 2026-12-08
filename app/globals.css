@@ -348,15 +348,15 @@ img.three3d { width: 120%; height: 110%; } /* a replaced element does not stretc
 @keyframes chibi-deal { to { background-position-x: 133.333%; } }
 @keyframes chibi-bob { 50% { transform: translateY(-3px); } }
 .chibi-bubble {
-  position: absolute; width: 190px; padding: 12px 14px; border-radius: 16px; background: #fff8e8; color: var(--ink);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.3); text-align: center; font-size: 14px; line-height: 1.35;
+  position: absolute; white-space: nowrap; padding: 7px 13px; border-radius: 18px; background: var(--red); color: #fff;
+  font-size: 13px; font-weight: 700; line-height: 1.2; text-decoration: none; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+  border: 1.5px solid var(--gold);
 }
-.chibi-bubble p { margin: 0 0 10px; font-weight: 600; }
-.chibi-bubble .btn { width: 100%; height: 40px; padding: 0 14px; font-size: 15px; }
-.chibi-bubble.above { bottom: calc(100% + 8px); }
-.chibi-bubble.below { top: calc(100% + 8px); }
-.chibi-bubble.left { right: 0; }
-.chibi-bubble.right { left: 0; }
+.chibi-bubble:hover { background: #e54b3c; }
+.chibi-bubble.above { bottom: calc(100% - 4px); }
+.chibi-bubble.below { top: calc(100% + 4px); }
+.chibi-bubble.left { right: -4px; }
+.chibi-bubble.right { left: -4px; }
 @media (prefers-reduced-motion: reduce) {
   .chibi, .chibi-body { animation: none; }
 }

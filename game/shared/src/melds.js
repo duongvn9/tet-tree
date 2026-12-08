@@ -54,30 +54,36 @@ export const candidateMelds = (cards) => {
 };
 
 // Arrange a hand into disjoint melds leaving the fewest points (then the fewest cards) uncovered.
-export const findBestMelds = (hand) => {
-  const candidates = candidateMelds(hand);
-  let best = { melds: [], leftover: [...hand] };
-  let bestScore = [handPoints(hand), hand.length];
-  const walk = (from, used, chosen) => {
-    const leftover = hand.filter((c) => !used.has(c.id));
-    const score = [handPoints(leftover), leftover.length];
-    if (score[0] < bestScore[0] || (score[0] === bestScore[0] && score[1] < bestScore[1])) {
-      best = { melds: chosen.map((m) => [...m]), leftover }; bestScore = score;
+// `locked` are ids of eaten cards: every one must end up in a meld, and no meld may hold two of them.
+// Returns null when the locked cards cannot be placed that way.
+export const findBestMelds = (hand, locked = []) => {
+  const must = new Set(locked);
+  const lockedIn = (meld) => meld.filter((c) => must.has(c.id)).length;
+  const candidates = candidateMelds(hand).filter((m) => lockedIn(m) <= 1);
+  let best = null;
+  let bestScore = null;
+  const walk = (from, used, chosen, covered) => {
+    if (covered === must.size) {
+      const leftover = hand.filter((c) => !used.has(c.id));
+      const score = [handPoints(leftover), leftover.length];
+      if (!bestScore || score[0] < bestScore[0] || (score[0] === bestScore[0] && score[1] < bestScore[1])) {
+        best = { melds: chosen.map((m) => [...m]), leftover }; bestScore = score;
+      }
     }
     for (let i = from; i < candidates.length; i += 1) {
       const meld = candidates[i];
       if (meld.some((c) => used.has(c.id))) continue;
       meld.forEach((c) => used.add(c.id)); chosen.push(meld);
-      walk(i + 1, used, chosen);
+      walk(i + 1, used, chosen, covered + lockedIn(meld));
       chosen.pop(); meld.forEach((c) => used.delete(c.id));
     }
   };
-  walk(0, new Set(), []);
+  walk(0, new Set(), [], 0);
   return best;
 };
 
-// "Ù": every card of the hand fits into melds.
-export const canWin = (hand) => hand.length > 0 && findBestMelds(hand).leftover.length === 0;
+// "Ù": every card of the hand fits into melds (eaten cards each in a meld of their own).
+export const canWin = (hand, locked = []) => hand.length > 0 && findBestMelds(hand, locked)?.leftover.length === 0;
 
 // Ways to "ăn" `card`: pick 2 or 3 hand cards that form a meld with it. Returns arrays of hand card ids, smallest first.
 export const findEatMelds = (hand, card) => {

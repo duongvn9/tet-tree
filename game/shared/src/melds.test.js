@@ -68,3 +68,12 @@ test('findEatMelds lists hand cards that complete a meld with the discard', () =
   assert.equal(findEatMelds(hand, c(13, 'D')).length, 0);
   assert.ok(isMeld([c(8, 'H'), c(6, 'H'), c(7, 'H')]));
 });
+
+test('locked (eaten) cards: each must sit in its own meld, or there is no arrangement', () => {
+  const hand = ['6H', '7H', '8H', '9H', '10H', '2C'].map((id) => createDeck().find((c) => c.id === id));
+  assert.equal(findBestMelds(hand, ['8H', '9H']), null, '8H and 9H cannot be split into two runs from 6..10');
+  const best = findBestMelds(hand, ['6H']);
+  assert.ok(best.melds.some((m) => m.some((c) => c.id === '6H')));
+  assert.equal(canWin(hand.slice(0, 3), ['6H']), true);
+  assert.equal(findBestMelds(hand, []).leftover.map((c) => c.id).join(), '2C');
+});

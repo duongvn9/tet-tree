@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyAction, botAction, createGame, makeCard, viewFor } from '@tet/phom-shared';
+import { applyAction, botAction, createGame, makeCard, mustShow, viewFor } from '@tet/phom-shared';
 import {
   cardLabel, characterState, deriveUi, detectEvents, relativePosition, scoreboard, sendTargets, sortHand, translateError,
 } from '../src/ui-state.js';
@@ -9,8 +9,9 @@ const members = [0, 1, 2, 3].map((seat) => ({ seat, name: `P${seat}`, connected:
 const room = (phase = 'playing') => ({ id: 'abc', phase, host: 0, members });
 const stateFor = (game, you, phase) => ({ room: room(phase ?? (game.phase === 'finished' ? 'finished' : 'playing')), you, game: viewFor(game, you) });
 const step = (game) => {
-  for (let seat = 0; seat < 4; seat += 1) { const a = botAction(game, seat); if (a) return applyAction(game, a); }
-  throw new Error('nobody can act');
+  const a = botAction(game, game.turn);
+  if (!a) throw new Error('nobody can act');
+  return applyAction(game, a);
 };
 
 test('nhãn lá bài và sắp xếp', () => {
@@ -64,13 +65,22 @@ test('lượt sau: bốc được, và nút ăn xuất hiện khi lá vừa đá
   assert.match(ui.eatChoices[0].label, /9♥/);
 });
 
-test('hạ phỏm: chỉ ghép được nhóm hợp lệ và chưa ghép', () => {
-  let game = createGame({ seed: 11 });
-  while (game.phase === 'play') game = step(game);
-  assert.equal(game.phase, 'show');
-  const seat = game.players.findIndex((p) => !p.shown);
+// Chạy bot tới khi người tới lượt vừa bốc/ăn ở lượt cuối (phải hạ phỏm trước khi đánh).
+const toLastTurn = (seed) => {
+  let game = createGame({ seed });
+  while (!(game.turnStage === 'drawn' && mustShow(game, game.turn))) game = step(game);
+  return game;
+};
+
+test('hạ phỏm ở lượt cuối: chỉ ghép được nhóm hợp lệ và chưa ghép, chưa hạ thì chưa đánh được', () => {
+  const game = toLastTurn(11);
+  const seat = game.turn;
   game.players[seat].hand = [makeCard(4, 'S'), makeCard(4, 'C'), makeCard(4, 'D'), makeCard(9, 'H'), makeCard(1, 'C')];
+  game.players[seat].eaten = [];
   const s = stateFor(game, seat);
+  assert.equal(deriveUi(s).mode, 'show');
+  assert.equal(deriveUi(s).multiSelect, true);
+  assert.equal(deriveUi(s, { selected: ['9H'] }).can.discard, false);
   assert.equal(deriveUi(s, { selected: ['4S', '4C', '4D'] }).can.group, true);
   assert.equal(deriveUi(s, { selected: ['4S', '4C', '9H'] }).can.group, false);
   assert.equal(deriveUi(s, { selected: ['4S', '4C', '4D'], pending: [['4S', '4C', '4D']] }).can.group, false);
@@ -80,17 +90,30 @@ test('hạ phỏm: chỉ ghép được nhóm hợp lệ và chưa ghép', () =>
   assert.deepEqual(ui.lockedIds.sort(), ['4C', '4D', '4S']);
 });
 
-test('gửi bài: chỉ gợi ý phỏm nhận được lá đó', () => {
+test('lá đã ăn: bị khóa, phải ghép vào phỏm mới hạ được', () => {
+  const game = toLastTurn(11);
+  const seat = game.turn;
+  game.players[seat].hand = [makeCard(4, 'S'), makeCard(4, 'C'), makeCard(4, 'D'), makeCard(9, 'H'), makeCard(1, 'C')];
+  game.players[seat].eaten = [makeCard(4, 'D')];
+  const s = stateFor(game, seat);
+  assert.deepEqual(deriveUi(s).eatenIds, ['4D']);
+  assert.equal(deriveUi(s).can.show, false, 'lá ăn chưa nằm trong phỏm');
+  assert.match(deriveUi(s).hint, /lá đã ăn/);
+  assert.equal(deriveUi(s, { pending: [['4S', '4C', '4D']] }).can.show, true);
+});
+
+test('gửi bài: chỉ gợi ý phỏm của người đã hạ trước, không gửi vào phỏm của mình', () => {
   const game = {
     players: [
-      { seat: 0, exposed: [[makeCard(3, 'S'), makeCard(4, 'S'), makeCard(5, 'S')]] },
-      { seat: 1, exposed: [[makeCard(9, 'D'), makeCard(9, 'C'), makeCard(9, 'H')]] },
-      { seat: 2, exposed: [] }, { seat: 3, exposed: [] },
+      { seat: 0, shown: true, exposed: [[makeCard(3, 'S'), makeCard(4, 'S'), makeCard(5, 'S')]] },
+      { seat: 1, shown: true, exposed: [[makeCard(9, 'D'), makeCard(9, 'C'), makeCard(9, 'H')]] },
+      { seat: 2, shown: false, exposed: [] }, { seat: 3, shown: true, exposed: [[makeCard(11, 'C'), makeCard(12, 'C'), makeCard(13, 'C')]] },
     ],
   };
-  assert.deepEqual(sendTargets(game, makeCard(6, 'S')), [{ targetSeat: 0, meldIndex: 0 }]);
-  assert.deepEqual(sendTargets(game, makeCard(9, 'S')), [{ targetSeat: 1, meldIndex: 0 }]);
-  assert.deepEqual(sendTargets(game, makeCard(7, 'S')), []);
+  assert.deepEqual(sendTargets(game, 2, makeCard(6, 'S')), [{ targetSeat: 0, meldIndex: 0 }]);
+  assert.deepEqual(sendTargets(game, 2, makeCard(9, 'S')), [{ targetSeat: 1, meldIndex: 0 }]);
+  assert.deepEqual(sendTargets(game, 0, makeCard(6, 'S')), []);
+  assert.deepEqual(sendTargets(game, 2, makeCard(1, 'D')), []);
 });
 
 test('một ván đầy đủ với bot: giao diện không vỡ ở pha nào, cuối ván có bảng điểm và trạng thái nhân vật', () => {

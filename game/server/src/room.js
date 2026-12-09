@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import {
   addStroke, applyAction, botAction, createFaceSession, createGame, endFace, FACE_MS, FaceError, faceOver, GameError, SEATS, viewFor,
 } from '../../shared/src/index.js';
+import { getEmote } from '../../shared/src/emotes.js';
 
 export class RoomError extends Error {}
 const fail = (message) => { throw new RoomError(message); };
@@ -11,7 +12,7 @@ const ACTIONS = new Set(['draw', 'eat', 'discard', 'declareWin', 'show', 'send']
 const cleanName = (name) => String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 20) || 'Người chơi';
 
 export class Room {
-  constructor(id, { botDelayMs = 900, faceMs = FACE_MS, onChange = () => {}, seed } = {}) {
+  constructor(id, { botDelayMs = 900, faceMs = FACE_MS, onChange = () => {}, onEmote = () => {}, seed } = {}) {
     this.id = id;
     this.members = []; // { seat, name, token, connected, isBot }
     this.phase = 'lobby'; // lobby | playing | draw-face | finished
@@ -21,6 +22,8 @@ export class Room {
     this.botDelayMs = botDelayMs;
     this.faceMs = faceMs;
     this.onChange = onChange;
+    this.onEmote = onEmote;
+    this.emoteTimes = new Map();
     this.seed = seed;
     this.timer = null;
     this.touched = Date.now();
@@ -86,6 +89,50 @@ export class Room {
     this.pump();
   }
 
+  emote(seat, message, now = Date.now()) {
+    const member = this.bySeat(seat);
+    if (!member?.connected || member.isBot) fail('join a room first');
+    const { kind, id } = message ?? {};
+    if (!getEmote(kind, id)) fail('invalid emote');
+    if (!this.takeEmoteSlot(seat, now)) fail('slow down');
+    this.touched = now;
+    this.onEmote(this, { seat, kind, id });
+  }
+
+  // Giữ theo ghế trong phòng để rời rồi vào lại sảnh không xóa được giới hạn.
+  takeEmoteSlot(seat, now) {
+    const times = (this.emoteTimes.get(seat) ?? []).filter((time) => now - time < 10_000);
+    if (times.length >= 5 || now - (times.at(-1) ?? -Infinity) < 1500) return false;
+    this.emoteTimes.set(seat, [...times, now]);
+    return true;
+  }
+
+  reactToAction(previous, action) {
+    let seat;
+    let kind;
+    let id;
+    if (action.type === 'declareWin' && this.bySeat(action.seat)?.isBot) {
+      [seat, kind, id] = [action.seat, 'emoji', 'cool'];
+    } else if (action.type === 'eat' && this.bySeat(previous.lastDiscard?.seat)?.isBot) {
+      seat = previous.lastDiscard.seat;
+      [kind, id] = Math.random() < 0.5 ? ['emoji', 'cry'] : ['phrase', 'oh-no'];
+    } else if (this.game.phase === 'finished') {
+      const bots = this.members.filter((member) => member.isBot);
+      seat = bots[Math.floor(Math.random() * bots.length)]?.seat;
+      [kind, id] = ['phrase', 'new-year'];
+    }
+    if (seat !== undefined && Math.random() < 0.2 && this.takeEmoteSlot(seat, Date.now())) {
+      this.onEmote(this, { seat, kind, id });
+    }
+  }
+
+  playAction(action) {
+    const previous = this.game;
+    this.game = applyAction(previous, action);
+    if (this.game.phase === 'finished') this.startFace();
+    this.reactToAction(previous, action);
+  }
+
   // The seat always comes from the connection, never from the client's message.
   act(seat, action) {
     this.touched = Date.now();
@@ -93,8 +140,7 @@ export class Room {
     if (!action || !ACTIONS.has(action.type)) fail('unknown action');
     const clean = { type: action.type, seat };
     for (const key of ['cardId', 'cardIds', 'melds', 'targetSeat', 'meldIndex']) if (key in action) clean[key] = action[key];
-    try { this.game = applyAction(this.game, clean); } catch (e) { if (e instanceof GameError) fail(e.message); throw e; }
-    if (this.game.phase === 'finished') this.startFace();
+    try { this.playAction(clean); } catch (e) { if (e instanceof GameError) fail(e.message); throw e; }
     this.pump();
   }
 
@@ -109,8 +155,7 @@ export class Room {
       const stillBot = ready.isBot || !ready.connected; // the player may have come back meanwhile
       const action = stillBot ? botAction(this.game, ready.seat) : null;
       if (action) {
-        try { this.game = applyAction(this.game, action); } catch { /* the state changed under us: pump again */ }
-        if (this.game.phase === 'finished') this.startFace();
+        try { this.playAction(action); } catch { /* the state changed under us: pump again */ }
       }
       this.onChange(this);
       this.pump();
@@ -156,12 +201,16 @@ export class Room {
 
   dispose() { clearTimeout(this.timer); this.timer = null; clearTimeout(this.faceTimer); this.faceTimer = null; }
 
+  publicRoom() {
+    return {
+      id: this.id, phase: this.phase, host: this.host,
+      members: this.members.map((m) => ({ seat: m.seat, name: m.name, connected: m.connected || m.isBot, isBot: m.isBot })),
+    };
+  }
+
   view(seat) {
     return {
-      room: {
-        id: this.id, phase: this.phase, host: this.host,
-        members: this.members.map((m) => ({ seat: m.seat, name: m.name, connected: m.connected || m.isBot, isBot: m.isBot })),
-      },
+      room: this.publicRoom(),
       you: seat,
       game: this.game ? viewFor(this.game, seat) : null,
       face: this.face && {

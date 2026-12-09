@@ -1,20 +1,19 @@
 // Trang `/` tạo phòng, trang `/room/<id>` vào phòng. Giao diện DOM cho sảnh, bài trên tay, nút và bảng điểm;
 // bàn chơi vẽ bằng PixiJS (table.js). Mọi quyết định luật nằm ở server; ở đây chỉ gợi ý và gửi hành động.
 import { createFaceView } from './face-view.js';
+import { createEmoteView } from './emote-view.js';
+import { mountRotatePrompt } from './mobile.js';
 import { connectRoom, createRoom, roomInfo, savedName, savedToken } from './net.js';
-import { cardImageUrl, loadCardArt } from './card-art.js';
+import { loadCardArt } from './card-art.js';
+import { esc, faceHtml, scoreCards, spoken } from './card-view.js';
+import { createPokerView, pokerError } from './poker-view.js';
 import { createTable } from './table.js';
 import {
-  cardLabel, deriveUi, detectEvents, isRedCard, rankLabel, scoreboard, sortHand, suggestMelds, SUIT_SYMBOL, translateError,
+  autoShowMelds, cardLabel, deriveUi, detectEvents, isRedCard, scoreboard, sortHand, suggestMelds, translateError,
 } from './ui-state.js';
 
 const app = document.getElementById('app');
 const toastEl = document.getElementById('toast');
-const SUIT_NAME = { S: 'bích', C: 'chuồn', D: 'rô', H: 'cơ' };
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const spoken = (card) => `${rankLabel(card.rank)} ${SUIT_NAME[card.suit]}`;
-const mini = (cards) => cards.map((c) => `<span class="${isRedCard(c) ? 'red' : ''}">${esc(cardLabel(c))}</span>`).join(' ');
-
 let toastTimer;
 function toast(message) {
   toastEl.textContent = message;
@@ -22,36 +21,40 @@ function toast(message) {
   toastTimer = setTimeout(() => { toastEl.textContent = ''; }, 3500);
 }
 
-// Mặt lá trên tay: ảnh nếu có (game/tools/cut-cards.mjs), không thì vẽ bằng chữ.
-const faceHtml = (c) => {
-  const url = cardImageUrl(c);
-  if (url) return `<img src="${esc(url)}" alt="" draggable="false">`;
-  const big = c.rank > 10 ? esc(rankLabel(c.rank)) : SUIT_SYMBOL[c.suit];
-  return `<span class="r">${esc(rankLabel(c.rank))}<br>${SUIT_SYMBOL[c.suit]}</span><span class="s">${big}</span>`;
-};
-
 // ---------- Trang chủ ----------
 function homePage() {
-  document.title = 'Phỏm Tết';
+  document.title = 'Chơi bài Tết';
   app.innerHTML = `
-    <main class="page"><div class="box">
-      <h1>Phỏm Tết</h1>
-      <p>Tạo phòng rồi gửi link cho 3 người nữa. Chơi vui, không tiền, không cá cược.</p>
-      <div class="row"><button class="btn" id="create">Tạo phòng</button></div>
+    <main class="page"><div class="box game-chooser">
+      <h1>Chơi bài Tết</h1>
+      <p>Chọn trò để tạo phòng rồi gửi link cho bạn bè.</p>
+      <div class="game-options" role="group" aria-label="Chọn trò để tạo phòng">
+        <button class="btn ghost" data-game="phom" type="button">Phỏm / Tá Lả <small>4 ghế</small></button>
+        <button class="btn ghost" data-game="poker" type="button">Poker <small>Texas Hold’em · 2–4 ghế</small></button>
+      </div>
       <p class="error" id="err" role="alert"></p>
       <form id="go">
         <label for="code">Hoặc nhập mã phòng</label>
-        <div class="row"><input id="code" autocomplete="off" maxlength="12" placeholder="vd. k7m2pq" style="flex:1" />
+        <div class="row"><input id="code" autocomplete="off" maxlength="12" placeholder="vd. k7m2pq" />
         <button class="btn gold">Vào</button></div>
       </form>
     </div></main>`;
-  app.querySelector('#create').onclick = async (e) => {
-    e.target.disabled = true;
-    try { const { id } = await createRoom(); navigate(`/room/${id}`); } catch (err) {
-      app.querySelector('#err').textContent = `Không tạo được phòng (${err.message}). Server đã chạy chưa?`;
-      e.target.disabled = false;
-    }
-  };
+  const choices = [...app.querySelectorAll('[data-game]')];
+  const error = app.querySelector('#err');
+  for (const button of choices) {
+    button.onclick = async () => {
+      choices.forEach((choice) => { choice.disabled = true; });
+      error.textContent = '';
+      try {
+        const { link } = await createRoom(button.dataset.game);
+        if (button.isConnected) navigate(link);
+      } catch (err) {
+        error.textContent = err.message === 'poker unavailable' ? 'Máy chủ này chưa hỗ trợ Poker.'
+          : 'Chưa tạo được phòng. Bạn thử lại nhé.';
+        choices.forEach((choice) => { choice.disabled = false; });
+      }
+    };
+  }
   app.querySelector('#go').onsubmit = (e) => {
     e.preventDefault();
     const code = app.querySelector('#code').value.trim().toLowerCase();
@@ -61,27 +64,63 @@ function homePage() {
 
 // ---------- Phòng ----------
 function roomPage(roomId) {
-  document.title = `Phòng ${roomId} · Phỏm Tết`;
-  const local = { selected: [], pending: [], sort: 'rank', joinError: '', net: 'connecting' };
+  let gameType;
+  const roomName = () => gameType === 'poker' ? 'Poker' : gameType === 'phom' ? 'Phỏm' : '';
+  const roomTitle = () => `Phòng ${roomId}${roomName() ? ` · ${roomName()}` : ''}`;
+  document.title = roomTitle();
+  const AUTO_SHOW = 'phom-auto-show';
+  const local = {
+    selected: [], pending: [], sort: 'meld', joinError: '', net: 'connecting',
+    autoShow: localStorage.getItem(AUTO_SHOW) !== 'off', autoShowSent: null,
+  };
   let state = null;
   let table = null;
   let tablePromise = null;
+  let poker = null;
   let screen = null;
   let events = []; // ai vừa bốc/ăn/đánh, để table.js chạy hoạt ảnh ngắn
   let faceView = null; // khung vẽ mặt người bét, dựng cùng khung bàn chơi
+  let stopRotatePrompt;
+  let handObserver;
+  let drawPreview = null;
+  let disposed = false;
+
+  const emotes = createEmoteView({
+    send: (message) => net.sendEmote(message),
+    notify: (error) => toast(error === 'slow down' ? 'Chậm lại chút nhé'
+      : error === 'offline' ? 'Đang mất kết nối, thử lại sau.' : 'Chưa gửi được biểu cảm.'),
+    ownSeat: () => state?.you,
+    seatAnchor: (seat) => poker?.seatAnchor(seat) ?? table?.seatAnchor(seat),
+  });
 
   const net = connectRoom(roomId, {
     onState: (s) => {
+      gameType = s.room.gameType ?? 'phom';
+      document.title = roomTitle();
+      if (gameType === 'poker') {
+        state = s;
+        render();
+        return;
+      }
       events = detectEvents(state?.game, s?.game);
+      const drawn = events.find((event) => event.kind === 'draw' && event.seat === s.you)?.card;
+      const origin = drawn && table?.deckAnchor();
+      if (drawn) {
+        stopDrawPreview();
+        local.sort = 'meld';
+      }
       // Vừa vẽ xong: giữ khung mở để mọi người xem mặt và tải PNG; ván mới thì đóng.
       if (state?.room.phase === 'draw-face' && s?.room.phase === 'finished') local.showFace = true;
       if (s?.room.phase === 'playing') local.showFace = false;
       state = s; tidySelection(); render();
       events = [];
+      if (drawn) void revealDraw(drawn, origin);
+      maybeAutoShow();
     },
     onStatus: (status) => { local.net = status; render(); },
     onJoinError: (error) => { local.joinError = translateError(error); state = null; render(); },
     onFaceStroke: (stroke) => faceView?.addStroke(stroke),
+    onEmote: (event) => emotes.show(event),
   });
 
   // Bỏ các lá đã chọn nếu chúng không còn trên tay (đã đánh, đã hạ...).
@@ -90,21 +129,69 @@ function roomPage(roomId) {
     const ids = new Set(hand.map((c) => c.id));
     local.selected = local.selected.filter((id) => ids.has(id));
     local.pending = local.pending.filter((m) => m.every((id) => ids.has(id)));
-    if (state?.game?.phase !== 'show') local.pending = [];
+    const g = state?.game;
+    if (!(g?.mustShow && g.turn === state.you)) local.pending = [];
     if (state?.game?.phase === 'finished') local.selected = [];
     else local.hideResult = false; // ván mới: lần sau hết ván lại hiện bảng điểm
   }
 
+  // Hạ tự động (bật mặc định, tắt được): tới lượt cuối là tự lấy các phỏm tốt nhất rồi hạ, mỗi lượt gửi một lần.
+  // Bài ù được thì không tự hạ, để người chơi bấm Ù.
+  async function maybeAutoShow() {
+    if (!local.autoShow || !state?.game || drawPreview) return;
+    const ui = deriveUi(state, local);
+    const hand = state.game.players[state.you]?.hand ?? [];
+    const melds = autoShowMelds(ui, hand);
+    const key = `${state.game.deckCount}:${state.game.turn}:${hand.length}`;
+    if (!melds || local.autoShowSent === key) return;
+    local.autoShowSent = key;
+    const ack = await send(net.act({ type: 'show', melds }));
+    if (ack?.ok) toast(melds.length ? `Đã tự hạ ${melds.length} phỏm` : 'Móm: không có phỏm để hạ');
+  }
+
   async function send(promise) {
     const ack = await promise;
-    if (!ack?.ok) toast(ack?.error === 'offline' ? 'Đang mất kết nối, thử lại sau.' : translateError(ack?.error));
+    if (!ack?.ok) toast(gameType === 'poker' ? pokerError(ack?.error)
+      : ack?.error === 'offline' ? 'Đang mất kết nối, thử lại sau.' : translateError(ack?.error));
     return ack;
   }
 
+  function stopDrawPreview() {
+    drawPreview?.getAnimations().forEach((animation) => animation.cancel());
+    drawPreview?.remove(); drawPreview = null;
+  }
+
+  function destroyTable() {
+    stopDrawPreview();
+    stopRotatePrompt?.(); stopRotatePrompt = null;
+    handObserver?.disconnect(); handObserver = null;
+    table?.destroy(); table = null; tablePromise = null;
+    poker?.destroy(); poker = null;
+    faceView?.destroy(); faceView = null;
+  }
+
   function render() {
+    if (disposed) return;
+    if (state?.game && state.room.gameType === 'poker') {
+      if (!poker) {
+        screen = 'poker';
+        destroyTable();
+        poker = createPokerView(app, { net, emotes, toast, leave });
+      }
+      return poker.update(state, local.net === 'online');
+    }
+    const pokerLobby = state?.room.gameType === 'poker';
+    const players = state?.room.members.length;
+    if (pokerLobby) {
+      if (screen !== 'lobby') { screen = 'lobby'; destroyTable(); }
+      return renderLobby({
+        isHost: state.you === state.room.host, canStart: players >= 2,
+        status: players < 2 ? 'Cần thêm 1 người hoặc chơi với bot' : `${players}/4 ghế · Sẵn sàng bắt đầu`,
+      });
+    }
     const ui = deriveUi(state, local);
-    if (ui.screen !== screen) { screen = ui.screen; table?.destroy(); table = null; tablePromise = null; faceView?.destroy(); faceView = null; }
-    if (ui.screen === 'join') return renderJoin();
+    if (ui.screen !== screen) { screen = ui.screen; destroyTable(); }
+    if (ui.screen === 'join') { emotes.mount(null); return renderJoin(); }
     if (ui.screen === 'lobby') return renderLobby(ui);
     return renderTable(ui);
   }
@@ -114,10 +201,14 @@ function roomPage(roomId) {
       app.innerHTML = `<main class="page"><div class="box"><p>Đang vào lại phòng <b>${esc(roomId)}</b>…</p></div></main>`;
       return;
     }
-    if (app.querySelector('#join')) { app.querySelector('#jerr').textContent = local.joinError; return; }
+    if (app.querySelector('#join')) {
+      app.querySelector('#join-title').textContent = roomTitle();
+      app.querySelector('#jerr').textContent = local.joinError;
+      return;
+    }
     app.innerHTML = `
       <main class="page"><div class="box">
-        <h1>Phòng ${esc(roomId)}</h1>
+        <h1 id="join-title">${esc(roomTitle())}</h1>
         <form id="join">
           <label for="name">Tên của bạn</label>
           <input id="name" maxlength="20" autocomplete="nickname" required value="${esc(savedName())}" />
@@ -143,17 +234,18 @@ function roomPage(roomId) {
       const m = room.members.find((x) => x.seat === seat);
       if (!m) return `<li class="empty">Ghế ${seat + 1}: còn trống</li>`;
       const tags = [m.seat === room.host ? 'chủ phòng' : '', m.seat === you ? 'bạn' : ''].filter(Boolean).join(', ');
-      return `<li><span>${esc(m.name)}</span><span class="muted">${tags}</span></li>`;
+      return `<li data-emote-seat="${seat}"><span>${esc(m.name)}</span><span class="muted">${tags}</span></li>`;
     }).join('');
     app.innerHTML = `
       <main class="page"><div class="box">
-        <h1>Phòng ${esc(room.id)}</h1>
+        <div class="lobby-head"><h1>${esc(roomTitle())}</h1><div data-emote-mount></div></div>
         <p class="muted">${netLabel()}</p>
         <p>Gửi link này cho bạn bè:</p>
         <div class="link" id="link">${esc(link)}</div>
         <div class="row" style="margin-top:8px"><button class="btn small gold" id="copy">Sao chép link</button></div>
         <ul class="seats" aria-label="Các ghế">${seats}</ul>
         <p><b>${esc(ui.status)}</b></p>
+        ${gameType === 'poker' ? '<p class="muted">1.000 chip ảo mỗi ghế · Blind 5/10</p>' : ''}
         ${ui.isHost ? `<div class="row">
           <button class="btn" id="start" ${ui.canStart ? '' : 'disabled'}>Bắt đầu</button>
           <button class="btn gold" id="bots">Chơi thử với bot</button></div>
@@ -167,12 +259,15 @@ function roomPage(roomId) {
     app.querySelector('#start')?.addEventListener('click', () => send(net.start(false)));
     app.querySelector('#bots')?.addEventListener('click', () => send(net.start(true)));
     app.querySelector('#leave').onclick = leave;
+    emotes.mount(app.querySelector('[data-emote-mount]'), null, app.querySelector('.seats'));
   }
 
   const netLabel = () => ({ online: 'Đã kết nối', connecting: 'Đang kết nối…', reconnecting: 'Mất kết nối, đang thử lại…', offline: 'Mất kết nối' })[local.net];
 
   async function leave() {
-    if (!confirm('Rời phòng? Ghế của bạn sẽ do bot đánh thay nếu ván đang chơi.')) return;
+    const message = gameType === 'poker' ? 'Rời phòng Poker và bỏ ghế của bạn?'
+      : 'Rời phòng? Ghế của bạn sẽ do bot đánh thay nếu ván đang chơi.';
+    if (!confirm(message)) return;
     await net.leave();
     navigate('/');
   }
@@ -185,14 +280,27 @@ function roomPage(roomId) {
         <div class="bar"><span class="status" id="status" aria-live="polite"></span><span class="net" id="net"></span>
           <button class="btn ghost small" id="leave">Rời</button></div>
         <div id="offline"></div>
-        <div id="table"><div class="center-ui"><p class="hint" id="hint" aria-live="polite"></p><div class="center-actions" id="center-actions"></div></div></div>
+        <div id="table">
+          <div class="center-ui"><p class="hint" id="hint" aria-live="polite"></p><div class="center-actions" id="center-actions"></div></div>
+          <div class="table-emote-tools" data-emote-mount></div>
+          <div class="emote-layer" aria-live="polite"></div>
+        </div>
         <div class="dock">
-          <div class="actions" id="actions"></div>
+          <div class="actions" id="actions">
+            <div class="turn-actions" id="turn-actions"></div>
+            <select class="btn ghost small hand-sort" id="hand-sort" aria-label="Cách xếp bài trên tay">
+              <option value="meld">Xếp theo bộ</option>
+              <option value="suit">Xếp theo chất</option>
+              <option value="rank">Xếp theo số</option>
+            </select>
+          </div>
           <div class="hand" id="hand" role="group" aria-label="Bài trên tay"></div>
         </div>
+        <span id="draw-status" class="draw-status" role="status"></span>
         <div id="modal"></div>
         <div id="face"></div>
       </div>`;
+    stopRotatePrompt = mountRotatePrompt(app.querySelector('.game'));
     faceView = createFaceView(app.querySelector('#face'), {
       sendStroke: (stroke) => net.stroke(stroke),
       onClose: () => { local.showFace = false; render(); },
@@ -201,8 +309,93 @@ function roomPage(roomId) {
     app.querySelector('#leave').onclick = leave;
     app.querySelector('#hand').addEventListener('click', onHandClick);
     app.querySelector('#actions').addEventListener('click', onAction);
+    app.querySelector('#hand-sort').addEventListener('change', (e) => {
+      local.sort = e.target.value;
+      render();
+    });
     app.querySelector('#center-actions').addEventListener('click', onAction);
     app.querySelector('#modal').addEventListener('click', onAction);
+    app.querySelector('#modal').addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        local.hideResult = true;
+        render();
+      }
+      if (event.key !== 'Tab') return;
+      const controls = [...event.currentTarget.querySelectorAll('button:not(:disabled, [tabindex="-1"]), summary')]
+        .filter((el) => el.getClientRects().length);
+      const edge = event.shiftKey ? controls[0] : controls.at(-1);
+      if (document.activeElement === edge || !controls.includes(document.activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? controls.at(-1) : controls[0])?.focus();
+      }
+    });
+    handObserver = new ResizeObserver(fitHand);
+    handObserver.observe(app.querySelector('#hand'));
+  }
+
+  function fitHand() {
+    const hand = app.querySelector('#hand');
+    const count = hand?.childElementCount ?? 0;
+    if (count < 2) return;
+    const cardW = hand.firstElementChild.offsetWidth;
+    const available = hand.clientWidth - 8;
+    const gap = Math.min(4, (available - cardW) / (count - 1) - cardW);
+    hand.style.setProperty('--overlap', `${Math.max(-cardW * 0.8, gap)}px`);
+  }
+
+  async function revealDraw(card, origin) {
+    const findCard = () => app.querySelector(`#hand [data-card="${CSS.escape(card.id)}"]`);
+    const target = findCard();
+    if (!target) return;
+    app.querySelector('#draw-status').textContent = `Vừa bốc ${spoken(card)}`;
+    if (typeof target.animate !== 'function') return;
+
+    const rect = target.getBoundingClientRect();
+    const preview = document.createElement('div');
+    preview.className = `card draw-preview${isRedCard(card) ? ' red' : ''}`;
+    preview.dataset.drawn = card.id;
+    preview.setAttribute('aria-hidden', 'true');
+    preview.innerHTML = faceHtml(card);
+
+    drawPreview = preview;
+    target.classList.add('draw-slot');
+    app.querySelector('.game').append(preview);
+
+    const aboveHand = `translate(${rect.left}px, ${Math.max(8, rect.top - rect.height - 10)}px)`;
+    preview.style.transform = aboveHand;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const easeOut = 'cubic-bezier(0.16, 1, 0.3, 1)';
+    try {
+      if (reduced) {
+        await preview.animate([{ opacity: 0.9 }, { opacity: 1 }], 620).finished;
+      } else {
+        const tableRect = app.querySelector('#table').getBoundingClientRect();
+        const from = origin ?? { x: tableRect.left + tableRect.width / 2, y: tableRect.top + tableRect.height / 2 };
+        const atDeck = `translate(${from.x - rect.width / 2}px, ${from.y - rect.height / 2}px) scale(0.42)`;
+        await preview.animate([
+          { transform: atDeck, easing: easeOut },
+          { transform: aboveHand, offset: 0.38 },
+          { transform: aboveHand },
+        ], 740).finished;
+        const destination = findCard()?.getBoundingClientRect();
+        if (destination) {
+          await preview.animate([
+            { transform: aboveHand },
+            { transform: `translate(${destination.left}px, ${destination.top}px)` },
+          ], { duration: 190, easing: easeOut, fill: 'forwards' }).finished;
+        }
+      }
+    } catch (error) {
+      if (error.name !== 'AbortError') throw error;
+    } finally {
+      preview.remove();
+      if (drawPreview === preview) {
+        drawPreview = null;
+        findCard()?.classList.remove('draw-slot');
+        maybeAutoShow();
+      }
+    }
   }
 
   function renderTable(ui) {
@@ -210,7 +403,7 @@ function roomPage(roomId) {
     const focusKey = document.activeElement?.dataset?.key;
     const { game, you, room } = state;
     const me = game.players[you];
-    const hand = sortHand(me?.hand ?? [], local.sort);
+    const hand = sortHand(me?.hand ?? [], local.sort, ui.eatenIds, me?.eatMelds);
 
     app.querySelector('#status').textContent = ui.status;
     const netEl = app.querySelector('#net');
@@ -219,40 +412,71 @@ function roomPage(roomId) {
     app.querySelector('#offline').innerHTML = local.net === 'online' ? ''
       : '<div class="offline" role="alert">Mất kết nối. Đang tự vào lại bằng mã ghế đã lưu…</div>';
     const myTurn = game.phase === 'play' && game.turn === you;
-    app.querySelector('#hint').textContent = ui.hint || (myTurn ? ui.status : '');
+    const hint = app.querySelector('#hint');
+    hint.textContent = ui.hint || (myTurn ? ui.status : '');
+    hint.classList.toggle('is-status', !ui.hint);
 
     // Bài trên tay: nút bấm được, chồng lên nhau cho vừa màn hình.
     const handEl = app.querySelector('#hand');
-    const cardW = Math.min(92, Math.max(46, window.innerWidth * 0.135)); // = --card-w trong style.css
-    const room4 = handEl.clientWidth - 8;
-    const overlap = hand.length > 1 ? Math.min(4, (room4 - cardW) / (hand.length - 1) - cardW) : 0;
-    handEl.style.setProperty('--overlap', `${Math.max(-cardW * 0.7, overlap)}px`);
     const groupOf = (id) => local.pending.findIndex((m) => m.includes(id));
+    const eatMeldIds = new Set(ui.eatMelds.flat());
     handEl.innerHTML = hand.map((c) => {
       const g = groupOf(c.id);
       const eaten = ui.eatenIds.includes(c.id);
-      const tag = g >= 0 ? `P${g + 1}` : eaten ? 'Ăn' : '';
-      return `<button class="card ${isRedCard(c) ? 'red' : ''} ${g >= 0 ? 'grouped' : ''} ${eaten ? 'eaten' : ''}" data-card="${esc(c.id)}" data-key="card-${esc(c.id)}"
-        aria-pressed="${local.selected.includes(c.id)}" aria-label="${esc(spoken(c))}${eaten ? ', lá đã ăn' : ''}${g >= 0 ? `, phỏm ${g + 1}` : ''}">
+      const locked = ui.discardLockedIds.includes(c.id);
+      const supporting = eatMeldIds.has(c.id) || locked;
+      const tag = g >= 0 ? `P${g + 1}` : eaten ? 'Ăn' : supporting ? 'Giữ' : '';
+      const label = `${spoken(c)}${eaten ? ', lá đã ăn' : supporting ? ', lá giữ phỏm' : ''}${g >= 0 ? `, phỏm ${g + 1}` : ''}`;
+      const drawing = drawPreview?.dataset.drawn === c.id;
+      return `<button class="card ${isRedCard(c) ? 'red' : ''} ${g >= 0 ? 'grouped' : ''} ${eaten ? 'eaten' : ''}${drawing ? ' draw-slot' : ''}" data-card="${esc(c.id)}" data-key="card-${esc(c.id)}"
+        aria-pressed="${!locked && local.selected.includes(c.id)}" aria-label="${esc(label)}" ${locked ? 'disabled' : ''}>
         ${faceHtml(c)}
         ${tag ? `<span class="tag">${tag}</span>` : ''}</button>`;
     }).join('');
 
-    app.querySelector('#actions').innerHTML = actionButtons(ui, game);
+    const actions = actionButtons(ui, game);
+    app.querySelector('#turn-actions').innerHTML = actions;
+    const sort = app.querySelector('#hand-sort');
+    sort.hidden = game.phase === 'finished';
+    if (sort.value !== local.sort) sort.value = local.sort;
+    app.querySelector('#actions').hidden = sort.hidden && !actions;
+    fitHand();
     app.querySelector('#center-actions').innerHTML = centerButtons(ui);
     const faceOpen = Boolean(state.face) && (room.phase === 'draw-face' || local.showFace);
     faceView.update(state, { open: faceOpen });
-    app.querySelector('#modal').innerHTML = game.phase === 'finished' && !local.hideResult && !faceOpen ? resultModal(ui, room) : '';
+    const modal = app.querySelector('#modal');
+    const previousBody = modal.querySelector('.result-body');
+    const showResult = game.phase === 'finished' && !local.hideResult && !faceOpen;
+    const openSeats = new Set([...modal.querySelectorAll('details[open]')].map((el) => el.dataset.resultSeat));
+    const scroll = previousBody?.scrollTop ?? 0;
+    modal.innerHTML = showResult ? resultModal(ui, room, openSeats) : '';
+    for (const el of app.querySelectorAll('.bar, #offline, #table, .dock')) el.inert = showResult;
+    const emoteHost = app.querySelector('.modal:not([hidden]) [data-emote-mount]') ?? app.querySelector('#table [data-emote-mount]');
+    emotes.mount(emoteHost, showResult ? null : app.querySelector('.emote-layer'), showResult ? modal : null);
 
+    if (showResult) {
+      modal.querySelector('.result-body').scrollTop = scroll;
+      if (!previousBody) modal.querySelector('#rtitle').focus({ preventScroll: true });
+    } else if (previousBody && game.phase === 'finished' && !faceOpen) {
+      app.querySelector('[data-action="showResult"]')?.focus();
+    }
     if (focusKey) app.querySelector(`[data-key="${CSS.escape(focusKey)}"]`)?.focus();
 
-    if (!tablePromise) tablePromise = createTable(app.querySelector('#table')).then((t) => { table = t; return t; });
+    if (!tablePromise) {
+      const host = app.querySelector('#table');
+      tablePromise = createTable(host, emotes.place).then((t) => {
+        if (host.isConnected) table = t;
+        else t.destroy();
+        return t;
+      });
+    }
     const fresh = events;
     tablePromise.then((t) => { if (t === table) t.render(state, ui, fresh); });
   }
 
   // Giữa bàn: nút Bốc bài lớn và các cách ăn, như bàn phỏm thật.
   function centerButtons(ui) {
+    if (ui.can.win) return '<button class="btn draw win" data-action="win" data-key="act-win">Ù!</button>';
     if (ui.mode !== 'take') return '';
     const eat = ui.eatChoices.map((choice, i) =>
       `<button class="btn gold" data-action="eat" data-arg="${i}" data-key="act-eat-${i}">${esc(choice.label)}</button>`).join('');
@@ -263,8 +487,11 @@ function roomPage(roomId) {
     const b = (action, label, { cls = '', disabled = false, extra = '' } = {}) =>
       `<button class="btn ${cls}" data-action="${action}" data-key="act-${action}${extra ? `-${esc(extra)}` : ''}" ${extra ? `data-arg="${esc(extra)}"` : ''} ${disabled ? 'disabled' : ''}>${esc(label)}</button>`;
     const out = [];
-    if (ui.can.win) out.push(b('win', 'Ù!', { cls: 'gold' }));
+    if (ui.mode === 'send' || ui.mode === 'discard') {
+      out.push(`<div class="discard-action">${b('discard', 'Đánh', { disabled: !ui.can.discard })}</div>`);
+    }
     if (ui.mode === 'show') {
+      out.push(b('autoShowNow', 'Hạ tự động', { cls: 'gold' }));
       out.push(b('group', 'Ghép phỏm', { disabled: !ui.can.group }));
       if (ui.can.suggest) out.push(b('suggest', 'Gợi ý', { cls: 'gold' }));
       if (ui.can.ungroup) out.push(b('ungroup', 'Bỏ ghép', { cls: 'ghost' }));
@@ -277,36 +504,62 @@ function roomPage(roomId) {
         out.push(b('send', `Gửi vào ${meld.map(cardLabel).join(' ')} (${name(t.targetSeat)})`, { cls: 'gold', extra: `${t.targetSeat}:${t.meldIndex}` }));
       });
     }
-    if (ui.mode === 'send' || ui.mode === 'discard') out.push(b('discard', 'Đánh', { disabled: !ui.can.discard }));
     if (game.phase === 'finished' && local.hideResult) out.push(b('showResult', 'Bảng điểm', { cls: 'gold' }));
-    if (game.phase !== 'finished') out.push(b('sort', local.sort === 'rank' ? 'Xếp theo chất' : 'Xếp theo số', { cls: 'ghost small' }));
+    if (game.phase !== 'finished') out.push(b('toggleAutoShow', local.autoShow ? 'Tự hạ: Bật' : 'Tự hạ: Tắt', { cls: 'ghost small' }));
     return out.join('');
   }
 
-  function resultModal(ui, room) {
-    const rows = scoreboard(state).map((r) => `
-      <tr><td>${r.place}</td>
-        <td>${esc(r.name)}${r.seat === state.you ? ' (bạn)' : ''}
-          ${r.title ? `<span class="badge ${r.title === 'Bét' ? 'lose' : 'win'}">${r.title === 'Bét' ? 'Bét, quỳ!' : esc(r.title)}</span>` : ''}
-          ${r.mom ? '<span class="badge lose">Móm</span>' : ''}
-          <div class="mini">Lẻ: ${r.leftover.length ? mini(r.leftover) : 'không'}</div>
-          ${r.exposed.length ? `<div class="mini">Phỏm: ${r.exposed.map(mini).join(' | ')}</div>` : ''}</td>
-        <td class="pts">${r.points}</td></tr>`).join('');
-    return `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="rtitle"><div class="box">
-      <h1 id="rtitle">${esc(ui.status)}</h1>
-      <p class="muted">Điểm là tổng lá lẻ. Thấp nhất là nhất, cao nhất là bét. Móm (không có phỏm) luôn xếp cuối.</p>
-      <table class="score"><thead><tr><th>#</th><th>Người chơi</th><th>Điểm</th></tr></thead><tbody>${rows}</tbody></table>
-      <div class="row">
-      ${ui.isHost ? '<button class="btn" data-action="rematch" data-key="act-rematch">Chơi lại</button>'
-    : `<p>Chờ ${esc(room.members.find((m) => m.seat === room.host)?.name ?? 'chủ phòng')} bấm Chơi lại.</p>`}
-      <button class="btn ghost" data-action="hideResult" data-key="act-hideResult">Xem bàn</button>
-      ${state.face ? '<button class="btn gold" data-action="showFace" data-key="act-showFace">Xem mặt người bét</button>' : ''}</div>
-    </div></div>`;
+  function resultModal(ui, room, openSeats) {
+    const board = scoreboard(state);
+    const rows = board.map((r) => {
+      const player = `${r.name}${r.seat === state.you ? ' (bạn)' : ''}`;
+      const marks = [r.title, r.mom ? 'Móm' : ''].filter(Boolean);
+      const description = [`Hạng ${r.place}`, player, `${r.points} điểm`, ...marks, 'Chi tiết bài'].join(', ');
+      return `<li>
+        <details data-result-seat="${r.seat}" class="result-entry${r.place === 1 ? ' result-winner' : ''}"${openSeats.has(String(r.seat)) ? ' open' : ''}>
+          <summary class="result-columns" data-key="result-seat-${r.seat}" aria-label="${esc(description)}">
+            <span class="result-rank">${r.place}</span>
+            <span class="result-player"><strong>${esc(r.name)}</strong>${r.seat === state.you ? '<span class="result-you">Bạn</span>' : ''}
+              ${marks.map((mark) => `<span class="result-mark">${esc(mark)}</span>`).join('')}
+              <span class="result-reaction" data-emote-seat="${r.seat}" aria-live="polite"></span>
+            </span>
+            <strong class="result-points">${r.points}</strong><span class="result-chevron" aria-hidden="true"></span>
+          </summary>
+          <dl class="result-detail">
+            <dt>Bài lẻ</dt><dd>${r.leftover.length ? scoreCards(r.leftover) : 'Không có'}</dd>
+            ${r.exposed.length ? `<dt>Phỏm</dt><dd>${r.exposed.map(scoreCards).join('')}</dd>` : ''}
+            ${r.unscored.length ? `<dt>Lá dư khi ù</dt><dd>${scoreCards(r.unscored)}<span class="result-unscored">Không tính điểm</span></dd>` : ''}
+          </dl>
+        </details>
+      </li>`;
+    }).join('');
+    const winner = board[0];
+    const subtitle = state.game.result.viaU ? `${winner.name} ù. Ba ghế còn lại thua.`
+      : 'Điểm thấp xếp trước. Có phỏm xếp trên móm.';
+    return `<div class="modal result-modal" role="dialog" aria-modal="true" aria-labelledby="rtitle">
+      <div class="result-panel" data-ui>
+        <header class="result-head">
+          <div><h1 id="rtitle" tabindex="-1">Kết quả ván</h1><p>${esc(subtitle)}</p></div>
+          <div class="result-emote-tools" data-emote-mount></div>
+        </header>
+        <section class="result-body" aria-label="Xếp hạng">
+          <div class="result-columns result-labels" aria-hidden="true"><span>Hạng</span><span>Người chơi</span><span>Điểm</span></div>
+          <ol class="result-list" role="list">${rows}</ol>
+        </section>
+        <footer class="result-actions">
+          ${ui.isHost ? '<button class="btn" data-action="rematch" data-key="act-rematch">Chơi lại</button>'
+        : `<p class="result-waiting">Chờ ${esc(room.members.find((m) => m.seat === room.host)?.name ?? 'chủ phòng')} bắt đầu ván mới.</p>`}
+          <button class="btn ghost" data-action="hideResult" data-key="act-hideResult">Xem bàn</button>
+          ${state.face ? '<button class="btn result-face-action" data-action="showFace" data-key="act-showFace">Xem mặt người bét</button>' : ''}
+        </footer>
+      </div>
+    </div>`;
   }
 
   function onHandClick(e) {
-    const id = e.target.closest('[data-card]')?.dataset.card;
-    if (!id) return;
+    const button = e.target.closest('[data-card]');
+    if (!button || button.disabled) return;
+    const id = button.dataset.card;
     const { multiSelect } = deriveUi(state, local);
     if (local.selected.includes(id)) local.selected = local.selected.filter((x) => x !== id);
     else local.selected = multiSelect ? [...local.selected, id] : [id];
@@ -322,11 +575,18 @@ function roomPage(roomId) {
     switch (action) {
       case 'draw': return send(net.act({ type: 'draw' }));
       case 'eat': return send(net.act({ type: 'eat', cardIds: ui.eatChoices[Number(arg)].cardIds }));
-      case 'discard': { const ack = await send(net.act({ type: 'discard', cardId: local.selected[0] })); if (ack.ok) local.selected = []; return render(); }
+      case 'discard': {
+        if (!ui.can.discard) return;
+        const ack = await send(net.act({ type: 'discard', cardId: local.selected[0] }));
+        if (ack.ok) local.selected = [];
+        return render();
+      }
       case 'win': return send(net.act({ type: 'declareWin' }));
       case 'group': local.pending = [...local.pending, [...local.selected]]; local.selected = []; return render();
       case 'ungroup': local.pending = []; return render();
-      case 'suggest': local.pending = suggestMelds(hand, ui.eatenIds); local.selected = []; return render();
+      case 'suggest': local.pending = suggestMelds(hand, ui.eatenIds, ui.eatMelds); local.selected = []; return render();
+      case 'autoShowNow': { const ack = await send(net.act({ type: 'show', melds: suggestMelds(hand, ui.eatenIds, ui.eatMelds) })); if (ack.ok) local.pending = []; return render(); }
+      case 'toggleAutoShow': local.autoShow = !local.autoShow; localStorage.setItem(AUTO_SHOW, local.autoShow ? 'on' : 'off'); render(); return maybeAutoShow();
       case 'show': { const ack = await send(net.act({ type: 'show', melds: local.pending })); if (ack.ok) local.pending = []; return render(); }
       case 'send': {
         const [targetSeat, meldIndex] = arg.split(':').map(Number);
@@ -334,7 +594,6 @@ function roomPage(roomId) {
         if (ack.ok) local.selected = [];
         return render();
       }
-      case 'sort': local.sort = local.sort === 'rank' ? 'suit' : 'rank'; return render();
       case 'rematch': return send(net.rematch());
       case 'hideResult': local.hideResult = true; return render();
       case 'showResult': local.hideResult = false; return render();
@@ -345,12 +604,19 @@ function roomPage(roomId) {
 
   // Có token: socket tự join khi kết nối. Không có: kiểm tra phòng tồn tại rồi hiện form nhập tên.
   if (!savedToken(roomId)) {
-    roomInfo(roomId).then((info) => { if (!info.exists) { local.joinError = 'Không tìm thấy phòng. Có thể phòng đã hết hạn.'; render(); } })
+    roomInfo(roomId).then((info) => {
+      if (disposed || state) return;
+      if (info.exists) {
+        gameType = info.gameType ?? 'phom';
+        document.title = roomTitle();
+      } else local.joinError = 'Không tìm thấy phòng. Có thể phòng đã hết hạn.';
+      render();
+    })
       .catch(() => {});
   }
   render();
   loadCardArt().then(() => { if (state) render(); }); // có ảnh mặt lá thì vẽ lại bài trên tay bằng ảnh
-  return () => { net.close(); table?.destroy(); };
+  return () => { disposed = true; net.close(); destroyTable(); emotes.destroy(); };
 }
 
 // ---------- Định tuyến ----------

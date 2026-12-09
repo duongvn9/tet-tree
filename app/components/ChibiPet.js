@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { asset } from '../../lib/asset';
 
-// Address of the Phỏm game (game/client). Without NEXT_PUBLIC_GAME_URL the pet only shows on `next dev`, pointing at Vite.
+// Address of the card games (game/client). Without NEXT_PUBLIC_GAME_URL the pet only shows on `next dev`, pointing at Vite.
 const GAME_URL = process.env.NEXT_PUBLIC_GAME_URL || (process.env.NODE_ENV === 'development' ? 'http://localhost:5173' : '');
 const SPOT = 'chibi-spot'; // where the visitor last left the pet, as fractions of the window
 const W = 84; // px; the frames are 263x320
@@ -79,13 +79,13 @@ export default function ChibiPet() {
     <div className={`chibi${dragging ? ' dragging' : ''}`} style={{ left: pos.x, top: pos.y, width: W, height: H }}>
       {!dragging && (
         <a className={`chibi-bubble ${below ? 'below' : 'above'} ${side}`} href={GAME_URL} target="_blank" rel="noopener">
-          Vào chơi phỏm 🃏
+          Chơi bài 🃏
         </a>
       )}
       <button
         type="button"
         className="chibi-body"
-        aria-label="Chibi đánh bài: bấm để vào chơi phỏm, kéo để di chuyển"
+        aria-label="Chibi đánh bài: bấm để chọn Phỏm hoặc Poker, kéo để di chuyển"
         style={{ backgroundImage: `url(${asset('/chibi/ao-dai_discard.webp')})` }}
         onPointerDown={onDown}
         onPointerMove={onMove}

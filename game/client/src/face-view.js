@@ -44,6 +44,7 @@ function drawStroke(ctx, { color, width, points }) {
 export function createFaceView(root, { sendStroke, onClose, toast }) {
   root.innerHTML = `
     <div class="modal face" role="dialog" aria-modal="true" aria-labelledby="ftitle" hidden><div class="box">
+      <div class="modal-emote-tools" data-emote-mount></div>
       <div class="face-head"><h1 id="ftitle"></h1><span class="timer" id="ftimer" aria-hidden="true"></span></div>
       <p class="muted" id="fsub" aria-live="polite"></p>
       <canvas id="fcanvas" width="${PX}" height="${PX}" role="img"></canvas>

@@ -9,10 +9,13 @@ export const savedName = () => localStorage.getItem('phom:name') ?? '';
 export const savedToken = (roomId) => localStorage.getItem(tokenKey(roomId));
 export const forgetToken = (roomId) => localStorage.removeItem(tokenKey(roomId));
 
-export async function createRoom() {
-  const res = await fetch(`${SERVER}/api/rooms`, { method: 'POST' });
+export async function createRoom(gameType = 'phom') {
+  const query = gameType === 'phom' ? '' : `?gameType=${encodeURIComponent(gameType)}`;
+  const res = await fetch(`${SERVER}/api/rooms${query}`, { method: 'POST' });
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? `HTTP ${res.status}`);
-  return res.json();
+  const room = await res.json();
+  if (gameType === 'poker' && room.gameType !== gameType) throw new Error('poker unavailable');
+  return room;
 }
 
 export async function roomInfo(roomId) {
@@ -21,7 +24,7 @@ export async function roomInfo(roomId) {
 }
 
 // Mở kết nối cho một phòng. Mỗi lần (tái) kết nối sẽ tự `join` lại bằng token trong localStorage.
-export function connectRoom(roomId, { onState, onStatus, onJoinError, onFaceStroke = () => {} }) {
+export function connectRoom(roomId, { onState, onStatus, onJoinError, onFaceStroke = () => {}, onEmote = () => {} }) {
   const socket = io(SERVER || undefined, { transports: ['websocket', 'polling'] });
   let name = savedName();
   let joined = false;
@@ -48,14 +51,16 @@ export function connectRoom(roomId, { onState, onStatus, onJoinError, onFaceStro
   socket.io.on('reconnect_attempt', () => onStatus('reconnecting'));
   socket.on('state', onState);
   socket.on('face-stroke', onFaceStroke); // nét vẽ mặt, gửi riêng cho nhẹ
+  socket.on('emote', onEmote);
 
   return {
     hasToken: () => Boolean(savedToken(roomId)),
     join: (newName) => { name = newName; localStorage.setItem('phom:name', newName); return join(); },
     start: (fillBots) => emit('start', { fillBots }),
-    rematch: () => emit('rematch', {}),
+    rematch: (handId) => emit('rematch', { handId }),
     act: (action) => emit('action', action),
     stroke: (stroke) => emit('stroke', stroke),
+    sendEmote: (emote) => emit('emote', emote),
     leave: async () => { const ack = await emit('leave', {}); forgetToken(roomId); socket.close(); return ack; },
     close: () => socket.close(),
   };

@@ -1,7 +1,8 @@
 // Chuyển `state` server gửi xuống thành trạng thái giao diện. Toàn hàm thuần, không đụng tới DOM hay PixiJS,
 // để test được bằng `node --test`. Luật lấy từ game/shared, không viết lại ở đây.
 import {
-  canWin, eatableCard, eatOptions, findBestMelds, handPoints, isMeld, SEATS, sendTargets as sharedSendTargets,
+  canWin, discardBlockReason, eatableCard, eatOptions, findBestMelds, handPoints, isMeld, keepsEatMelds, SEATS,
+  sendTargets as sharedSendTargets,
 } from '@tet/phom-shared';
 
 export const SUIT_SYMBOL = { S: '♠', C: '♣', D: '♦', H: '♥' };
@@ -10,10 +11,17 @@ export const rankLabel = (rank) => ({ 1: 'A', 11: 'J', 12: 'Q', 13: 'K' })[rank]
 export const cardLabel = (card) => `${rankLabel(card.rank)}${SUIT_SYMBOL[card.suit]}`;
 export const isRedCard = (card) => card.suit === 'D' || card.suit === 'H';
 
-// 'rank': theo số rồi chất (dễ thấy phỏm ngang); 'suit': theo chất rồi số (dễ thấy sảnh).
-export const sortHand = (hand, mode = 'rank') => [...hand].sort((a, b) => (mode === 'suit'
-  ? SUIT_ORDER[a.suit] - SUIT_ORDER[b.suit] || a.rank - b.rank
-  : a.rank - b.rank || SUIT_ORDER[a.suit] - SUIT_ORDER[b.suit]));
+const byRank = (a, b) => a.rank - b.rank || SUIT_ORDER[a.suit] - SUIT_ORDER[b.suit];
+const bySuit = (a, b) => SUIT_ORDER[a.suit] - SUIT_ORDER[b.suit] || a.rank - b.rank;
+
+export function sortHand(hand, mode = 'rank', eatenIds = [], eatMelds = []) {
+  const sorted = [...hand].sort(mode === 'suit' ? bySuit : byRank);
+  if (mode !== 'meld') return sorted;
+  const best = findBestMelds(sorted, eatenIds, eatMelds);
+  if (!best) return sorted;
+  const melds = best.melds.map((meld) => meld.sort(byRank)).sort((a, b) => byRank(a[0], b[0]));
+  return [...melds.flat(), ...best.leftover];
+}
 
 // Vị trí trên bàn so với mình: 0 dưới (mình), 1 phải, 2 trên, 3 trái. Lượt đi theo ghế tăng dần,
 // nên người đi sau mình ngồi bên phải (ngược chiều kim đồng hồ).
@@ -42,6 +50,8 @@ const ERRORS = [
   [/lay down your melds before sending/, 'Phải hạ phỏm trước rồi mới gửi bài.'],
   [/eaten card must be laid/, 'Lá đã ăn phải nằm trong phỏm khi hạ.'],
   [/eaten card cannot share/, 'Một phỏm không được có hai lá ăn.'],
+  [/eat meld cannot reuse/, 'Các lá đã dùng để ăn phải giữ trong phỏm cũ.'],
+  [/cards used to eat must be laid down together/, 'Khi hạ phỏm, phải ghép các lá đã dùng để ăn cùng nhau.'],
   [/eaten card cannot be discarded/, 'Không được đánh lá đã ăn.'],
   [/needed for a meld with an eaten card/, 'Lá này đang giữ phỏm cho lá đã ăn, không đánh được.'],
   [/declare ù instead/, 'Bài đã thành phỏm hết: bấm Ù!'],
@@ -67,7 +77,10 @@ export const translateError = (message) => ERRORS.find(([re]) => re.test(String(
 // `draw` và `discard` là hoạt ảnh ngắn, lấy từ detectEvents chứ không phải trạng thái đứng yên.
 export function characterState(game, seat) {
   if (!game) return 'idle';
-  if (game.phase === 'finished' && game.result) return game.result.loser === seat ? 'kneel' : 'laugh';
+  if (game.phase === 'finished' && game.result) {
+    const losers = game.result.viaU ? game.result.losers ?? [game.result.loser] : [game.result.loser];
+    return losers.includes(seat) ? 'kneel' : 'laugh';
+  }
   if (game.phase === 'play' && game.turn === seat) return 'hold';
   return 'idle';
 }
@@ -80,7 +93,11 @@ export function detectEvents(prev, next) {
     const before = prev.players[seat];
     if (p.discardCount > before.discardCount) events.push({ seat, kind: 'discard', card: p.discards.at(-1) });
     if ((p.eaten?.length ?? 0) > (before.eaten?.length ?? 0)) events.push({ seat, kind: 'eat' });
-    else if (prev.deckCount > next.deckCount && prev.turn === seat && prev.turnStage === 'start') events.push({ seat, kind: 'draw' });
+    else if (prev.deckCount === next.deckCount + 1 && prev.turn === seat && prev.turnStage === 'start'
+      && next.phase === 'play' && next.turn === seat && next.turnStage === 'drawn') {
+      const card = seat === next.you && p.hand?.find((c) => before.hand && !before.hand.some((old) => old.id === c.id));
+      events.push(card ? { seat, kind: 'draw', card } : { seat, kind: 'draw' });
+    }
   });
   return events;
 }
@@ -96,7 +113,7 @@ export function deriveUi(state, local = { selected: [], pending: [] }) {
     isHost: room ? room.host === you : false,
     status: '', hint: '', mode: 'idle', multiSelect: false,
     can: { draw: false, discard: false, win: false, group: false, ungroup: false, show: false, suggest: false },
-    eatChoices: [], sendTargets: [], lockedIds: [], eatenIds: [],
+    eatChoices: [], sendTargets: [], lockedIds: [], eatenIds: [], eatMelds: [], discardLockedIds: [],
   };
   if (out.screen === 'lobby') {
     const humans = room.members.filter((m) => !m.isBot).length;
@@ -110,14 +127,16 @@ export function deriveUi(state, local = { selected: [], pending: [] }) {
   const me = game.players[you];
   const hand = me?.hand ?? [];
   const eatenIds = me && !me.shown ? (me.eaten ?? []).map((c) => c.id) : [];
+  const eatMelds = me && !me.shown ? (me.eatMelds ?? []) : [];
   const myTurn = game.phase === 'play' && game.turn === you;
   const pendingIds = new Set(pending.flat());
   const selectedCards = selected.map((id) => hand.find((c) => c.id === id)).filter(Boolean);
   out.lockedIds = [...pendingIds];
   out.eatenIds = eatenIds;
+  out.eatMelds = eatMelds;
 
   if (game.phase === 'finished') {
-    out.status = game.result.viaU ? `${nameOf(room, game.result.winner)} Ù!` : 'Hết ván';
+    out.status = game.result.viaU ? `${nameOf(room, game.result.winner)} Ù! Cả bàn thua` : 'Hết ván';
     return out;
   }
   if (!myTurn) {
@@ -137,15 +156,15 @@ export function deriveUi(state, local = { selected: [], pending: [] }) {
     return out;
   }
 
-  out.can.win = !me.shown && canWin(hand, eatenIds);
+  out.can.win = !me.shown && canWin(hand, eatenIds, eatMelds);
   if (game.mustShow) {
     // Lượt cuối: ghép phỏm (lá ăn phải nằm trong phỏm, mỗi phỏm tối đa một lá ăn) rồi Hạ, sau đó mới gửi và đánh.
     out.mode = 'show';
     out.multiSelect = true;
     out.can.group = selectedCards.length >= 3 && !selectedCards.some((c) => pendingIds.has(c.id)) && isMeld(selectedCards)
-      && selectedCards.filter((c) => eatenIds.includes(c.id)).length <= 1;
+      && selectedCards.filter((c) => eatenIds.includes(c.id)).length <= 1 && keepsEatMelds(selected, eatMelds);
     out.can.ungroup = pending.length > 0;
-    out.can.suggest = Boolean(findBestMelds(hand, eatenIds)?.melds.length);
+    out.can.suggest = Boolean(findBestMelds(hand, eatenIds, eatMelds)?.melds.length);
     const loose = eatenIds.filter((id) => !pendingIds.has(id));
     out.can.show = !loose.length && pendingIds.size < hand.length;
     const left = hand.filter((c) => !pendingIds.has(c.id));
@@ -156,13 +175,14 @@ export function deriveUi(state, local = { selected: [], pending: [] }) {
   }
 
   out.mode = me.shown ? 'send' : 'discard';
+  out.discardLockedIds = hand.filter((c) => discardBlockReason(me, c.id)).map((c) => c.id);
   const one = selectedCards.length === 1 ? selectedCards[0] : null;
-  out.can.discard = Boolean(one) && !eatenIds.includes(one.id);
+  out.can.discard = Boolean(one) && !out.discardLockedIds.includes(one.id);
   if (me.shown && me.exposed.length && hand.length > 1 && one) out.sendTargets = sendTargets(game, you, one);
   if (out.can.win) out.status = 'Bài bạn đã thành phỏm hết, có thể Ù!';
   else if (me.shown) out.status = me.exposed.length ? 'Gửi bài vào phỏm sáng lên (nếu có), rồi đánh lá cuối' : 'Móm: không gửi được, đánh lá cuối';
   else out.status = 'Chọn một lá rồi bấm Đánh';
-  if (one && eatenIds.includes(one.id)) out.hint = 'Lá đã ăn bị khóa, không đánh được';
+  if (one && !out.can.discard) out.hint = translateError(discardBlockReason(me, one.id));
   else if (me.shown && one && me.exposed.length && !out.sendTargets.length) out.hint = 'Lá này không gửi được vào phỏm nào';
   return out;
 }
@@ -170,19 +190,35 @@ export function deriveUi(state, local = { selected: [], pending: [] }) {
 // Phỏm của người đã hạ trước mà `you` gửi được lá `card` vào.
 export const sendTargets = (game, you, card) => sharedSendTargets(game, you, card);
 
+// Hạ tự động: tới lượt cuối, đã bốc/ăn, không ù được (ù thì để người chơi bấm Ù) -> các phỏm tốt nhất để hạ ngay.
+// Trả về null khi không phải lúc hạ.
+export function autoShowMelds(ui, hand) {
+  if (ui.mode !== 'show' || ui.can.win) return null;
+  return suggestMelds(hand, ui.eatenIds, ui.eatMelds);
+}
+
 // Gợi ý hạ phỏm: các phỏm tốt nhất từ bài trên tay, lá đã ăn mỗi lá một phỏm (danh sách id).
-export const suggestMelds = (hand, eatenIds = []) => (findBestMelds(hand, eatenIds)?.melds ?? []).map((m) => m.map((c) => c.id));
+export const suggestMelds = (hand, eatenIds = [], eatMelds = []) =>
+  (findBestMelds(hand, eatenIds, eatMelds)?.melds ?? []).map((m) => m.map((c) => c.id));
 
 // Bảng điểm cuối ván theo thứ hạng.
 export function scoreboard(state) {
   const { room, game } = state;
   if (!game?.result) return [];
   const { ranking, totals, winner, loser, viaU } = game.result;
-  return ranking.map((seat, i) => ({
-    seat, place: i + 1, name: nameOf(room, seat), points: totals[seat],
-    title: seat === winner ? (viaU ? 'Ù' : 'Nhất') : seat === loser ? 'Bét' : '',
-    mom: (game.result.mom ?? []).includes(seat),
-    leftover: game.players[seat].hand ?? [],
-    exposed: game.players[seat].exposed,
-  }));
+  return ranking.map((seat, i) => {
+    const player = game.players[seat];
+    const hand = player.hand ?? [];
+    // Khi ván dừng vì ù, server cũng tách phỏm từ tay bài của người chưa hạ.
+    const unlaid = player.shown ? null : findBestMelds(hand, player.eaten?.map((card) => card.id), player.eatMelds);
+    const wonByU = viaU && seat === winner;
+    return {
+      seat, place: i + 1, name: nameOf(room, seat), points: totals[seat],
+      title: seat === winner ? (viaU ? 'Ù' : 'Nhất') : seat === loser ? 'Bét' : viaU ? 'Thua' : '',
+      mom: (game.result.mom ?? []).includes(seat),
+      leftover: wonByU ? [] : unlaid?.leftover ?? hand,
+      exposed: unlaid?.melds ?? player.exposed,
+      unscored: wonByU ? hand : [],
+    };
+  });
 }

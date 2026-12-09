@@ -16,10 +16,10 @@ export function botAction(state, seat) {
     return { type: 'draw', seat };
   }
 
-  if (!me.shown && canWin(me.hand, locked)) return { type: 'declareWin', seat };
+  if (!me.shown && canWin(me.hand, locked, me.eatMelds)) return { type: 'declareWin', seat };
 
   if (mustShow(state, seat)) {
-    const { melds } = findBestMelds(me.hand, locked);
+    const { melds } = findBestMelds(me.hand, locked, me.eatMelds);
     return { type: 'show', seat, melds: melds.map((m) => m.map((c) => c.id)) };
   }
 
@@ -31,9 +31,7 @@ export function botAction(state, seat) {
   }
 
   // Throw the highest card that no meld needs, never an eaten one.
-  const pool = me.shown ? me.hand : findBestMelds(me.hand, locked).leftover;
-  const free = (c) => !locked.includes(c.id) || me.shown;
-  const card = byPointsDesc(pool).find(free)
-    ?? byPointsDesc(me.hand).find((c) => free(c) && findBestMelds(me.hand.filter((x) => x.id !== c.id), locked));
+  const pool = me.shown ? me.hand : findBestMelds(me.hand, locked, me.eatMelds).leftover;
+  const [card] = byPointsDesc(pool);
   return { type: 'discard', seat, cardId: card.id };
 }

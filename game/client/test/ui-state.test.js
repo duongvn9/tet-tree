@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyAction, botAction, createGame, makeCard, mustShow, viewFor } from '@tet/phom-shared';
+import { applyAction, botAction, createGame, handPoints, makeCard, mustShow, viewFor } from '@tet/phom-shared';
 import {
-  cardLabel, characterState, deriveUi, detectEvents, relativePosition, scoreboard, sendTargets, sortHand, translateError,
+  autoShowMelds, cardLabel, characterState, deriveUi, detectEvents, relativePosition, scoreboard, sendTargets, sortHand, translateError,
 } from '../src/ui-state.js';
 
 const members = [0, 1, 2, 3].map((seat) => ({ seat, name: `P${seat}`, connected: true, isBot: false }));
@@ -20,6 +20,30 @@ test('nhãn lá bài và sắp xếp', () => {
   const hand = [makeCard(5, 'H'), makeCard(5, 'S'), makeCard(2, 'H')];
   assert.deepEqual(sortHand(hand, 'rank').map((c) => c.id), ['2H', '5S', '5H']);
   assert.deepEqual(sortHand(hand, 'suit').map((c) => c.id), ['5S', '2H', '5H']);
+});
+
+test('xếp theo bộ đặt phỏm ngang và phỏm dây liền nhau trước bài lẻ', () => {
+  const hand = [
+    makeCard(8, 'H'), makeCard(2, 'S'), makeCard(8, 'S'), makeCard(7, 'H'), makeCard(4, 'D'),
+    makeCard(3, 'S'), makeCard(2, 'C'), makeCard(4, 'S'), makeCard(8, 'C'),
+  ];
+  assert.deepEqual(sortHand(hand, 'meld').map((c) => c.id), ['2S', '3S', '4S', '8S', '8C', '8H', '2C', '4D', '7H']);
+  assert.equal(hand[0].id, '8H');
+
+  const eatenHand = [makeCard(4, 'S'), makeCard(5, 'S'), makeCard(6, 'S'), makeCard(6, 'H'), makeCard(6, 'D')];
+  assert.deepEqual(sortHand(eatenHand, 'meld', ['6S'], [['6S', '4S', '5S']]).map((c) => c.id),
+    ['4S', '5S', '6S', '6D', '6H']);
+});
+
+test('chỉ người bốc nhận diện được lá mới trên tay', () => {
+  const game = createGame({ seed: 3, first: 0 });
+  const before = applyAction(game, { type: 'discard', seat: 0, cardId: game.players[0].hand[0].id });
+  const after = applyAction(before, { type: 'draw', seat: 1 });
+
+  assert.deepEqual(detectEvents(viewFor(before, 1), viewFor(after, 1)), [{ seat: 1, kind: 'draw', card: before.deck[0] }]);
+  assert.deepEqual(detectEvents(viewFor(before, 0), viewFor(after, 0)), [{ seat: 1, kind: 'draw' }]);
+  assert.deepEqual(detectEvents(viewFor(after, 1), viewFor(after, 1)), []);
+  assert.deepEqual(detectEvents(null, viewFor(after, 1)), []);
 });
 
 test('vị trí ghế: mình ở dưới, người đi sau ở bên phải', () => {
@@ -102,6 +126,26 @@ test('lá đã ăn: bị khóa, phải ghép vào phỏm mới hạ được', (
   assert.equal(deriveUi(s, { pending: [['4S', '4C', '4D']] }).can.show, true);
 });
 
+test('lá dùng để ăn bị khóa khi đánh và vẫn chọn được cùng phỏm khi hạ', () => {
+  let game = createGame({ seed: 1 });
+  game.players[0].hand = [makeCard(12, 'C')];
+  game.players[1].hand = [makeCard(12, 'S'), makeCard(12, 'D'), makeCard(12, 'H'), makeCard(2, 'C')];
+  game = applyAction(game, { type: 'discard', seat: 0, cardId: '12C' });
+  game = applyAction(game, { type: 'eat', seat: 1, cardIds: ['12D', '12H'] });
+  const s = stateFor(game, 1);
+  assert.deepEqual(deriveUi(s).discardLockedIds.sort(), ['12C', '12D', '12H']);
+  assert.equal(deriveUi(s, { selected: ['12H'] }).can.discard, false);
+  assert.equal(deriveUi(s, { selected: ['12S'] }).can.discard, true);
+
+  s.game.mustShow = true;
+  assert.equal(deriveUi(s, { selected: ['12C', '12D', '12S'] }).can.group, false);
+  const ui = deriveUi(s, { selected: ['12C', '12D', '12H'] });
+  assert.equal(ui.can.group, true);
+  assert.deepEqual(ui.discardLockedIds, []);
+  const [meld] = autoShowMelds(ui, s.game.players[1].hand);
+  assert.deepEqual([...meld].sort(), ['12C', '12D', '12H', '12S']);
+});
+
 test('gửi bài: chỉ gợi ý phỏm của người đã hạ trước, không gửi vào phỏm của mình', () => {
   const game = {
     players: [
@@ -152,4 +196,46 @@ test('ván đang chơi: người tới lượt cầm bài, người khác lắc 
 test('dịch lỗi server sang tiếng Việt', () => {
   assert.equal(translateError('not your turn'), 'Chưa tới lượt bạn.');
   assert.match(translateError('weird'), /weird/);
+});
+
+test('ù: người ù cười, cả ba người còn lại quỳ và đều ghi Thua', () => {
+  const game = createGame({ seed: 5, first: 0 });
+  game.players[0].hand = ['5S', '5C', '5D', '2H', '3H', '4H', '8C', '9C', '10C', '13H'].map((id) => {
+    const rank = Number(id.slice(0, -1)); return makeCard(rank, id.at(-1));
+  });
+  const done = applyAction(game, { type: 'declareWin', seat: 0 });
+  const s = stateFor(done, 1);
+  assert.match(deriveUi(s).status, /Ù! Cả bàn thua/);
+  assert.deepEqual([0, 1, 2, 3].map((seat) => characterState(s.game, seat)), ['laugh', 'kneel', 'kneel', 'kneel']);
+  const board = scoreboard(s);
+  assert.equal(board[0].title, 'Ù');
+  assert.deepEqual(board.slice(1).map((r) => r.title).sort(), ['Bét', 'Thua', 'Thua']);
+});
+
+test('bảng điểm khi ù sớm tách phỏm người chưa hạ và để lá dư của người ù ngoài điểm lẻ', () => {
+  let game = createGame({ seed: 5 });
+  while (game.phase === 'play') game = step(game);
+  assert.equal(game.result.viaU, true);
+  assert.equal(game.players[2].shown, false);
+
+  const board = scoreboard(stateFor(game, 0));
+  const thirdSeat = board.find((row) => row.seat === 2);
+  assert.equal(handPoints(game.players[2].hand), 43);
+  assert.equal(thirdSeat.points, 25);
+  assert.deepEqual(thirdSeat.exposed.map((meld) => meld.map((card) => card.id)), [['6D', '6C', '6S']]);
+  assert.ok(board.every((row) => handPoints(row.leftover) === row.points));
+  assert.equal(board[0].title, 'Ù');
+  assert.deepEqual(board[0].unscored.map((card) => card.id), ['3H']);
+});
+
+test('hạ tự động: chỉ ở lượt cuối, không khi ù được, lấy phỏm tốt nhất có lá đã ăn', () => {
+  const game = toLastTurn(11);
+  const seat = game.turn;
+  game.players[seat].hand = [makeCard(4, 'S'), makeCard(4, 'C'), makeCard(4, 'D'), makeCard(9, 'H'), makeCard(1, 'C')];
+  game.players[seat].eaten = [makeCard(4, 'D')];
+  const s = stateFor(game, seat);
+  const hand = s.game.players[seat].hand;
+  assert.deepEqual(autoShowMelds(deriveUi(s), hand).map((m) => [...m].sort()), [['4C', '4D', '4S']]);
+  const notMine = stateFor(game, (seat + 1) % 4);
+  assert.equal(autoShowMelds(deriveUi(notMine), notMine.game.players[(seat + 1) % 4].hand), null);
 });

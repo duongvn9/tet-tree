@@ -81,6 +81,44 @@ test('eating: needs a real meld, the card stays face-up and locked in the hand, 
   assert.equal(seen.hand, undefined);
 });
 
+test('the exact cards used to eat stay locked even when a spare queen can replace one', () => {
+  let g = rigged({ 0: ['12C'], 1: ['12D', '12H', '12S', '2C'] });
+  g = applyAction(g, { type: 'discard', seat: 0, cardId: '12C' });
+  g = applyAction(g, { type: 'eat', seat: 1, cardIds: ['12D', '12H'] });
+  assert.deepEqual(viewFor(g, 1).players[1].eatMelds, [['12C', '12D', '12H']]);
+  assert.equal(viewFor(g, 0).players[1].eatMelds, undefined);
+  for (const cardId of ['12D', '12H']) {
+    assert.throws(() => applyAction(g, { type: 'discard', seat: 1, cardId }), /needed for a meld/);
+  }
+  assert.equal(applyAction(g, { type: 'discard', seat: 1, cardId: '12S' }).turn, 2);
+
+  g = applyAction(g, { type: 'discard', seat: 1, cardId: '2C' });
+  for (const seat of [2, 3, 0, 1]) {
+    g = applyAction(g, { type: 'draw', seat });
+    if (seat !== 1) g = applyAction(g, { type: 'discard', seat, cardId: g.players[seat].hand[0].id });
+  }
+  assert.throws(() => applyAction(g, { type: 'discard', seat: 1, cardId: '12D' }), /needed for a meld/);
+
+  g.players[1].discards = g.deck.splice(0, ROW_SIZE - 1);
+  assert.throws(() => applyAction(g, { type: 'show', seat: 1, melds: [['12C', '12D', '12S']] }), /must be laid down together/);
+  g = applyAction(g, { type: 'show', seat: 1, melds: [['12C', '12D', '12H']] });
+  assert.deepEqual(ids(g.players[1].exposed[0]), ['12C', '12D', '12H']);
+});
+
+test('another eat cannot borrow a card locked to the first eat', () => {
+  let g = rigged({ 0: ['12C', '13D'], 1: ['12D', '12H', '11D', '13C', '13H', '2C'] });
+  g = applyAction(g, { type: 'discard', seat: 0, cardId: '12C' });
+  g = applyAction(g, { type: 'eat', seat: 1, cardIds: ['12D', '12H'] });
+  g = applyAction(g, { type: 'discard', seat: 1, cardId: '2C' });
+  for (const seat of [2, 3, 0]) {
+    g = applyAction(g, { type: 'draw', seat });
+    g = applyAction(g, { type: 'discard', seat, cardId: seat === 0 ? '13D' : g.players[seat].hand[0].id });
+  }
+  assert.ok(eatOptions(g, 1).some((option) => option.includes('13C') && option.includes('13H')));
+  assert.ok(eatOptions(g, 1).every((option) => !option.includes('12D')));
+  assert.throws(() => applyAction(g, { type: 'eat', seat: 1, cardIds: ['11D', '12D'] }), /cannot reuse/);
+});
+
 test('only the player whose turn it is can eat, and only the card just discarded', () => {
   let g = rigged({ 0: ['8H', '2S'], 1: ['3S'], 2: ['6H', '7H'] });
   g = applyAction(g, { type: 'discard', seat: 0, cardId: '8H' });
@@ -127,6 +165,39 @@ test('chuyển bài: after an eat the rows shift so the eater is the one a card 
   assert.deepEqual(rows[2], before[1]);
   assert.deepEqual(rows[1], [], 'the eater gave up a card');
   assert.equal(rows.flat().length, 4);
+});
+
+test('eating a chốt lets the eater lay down and discard once, then gives the short row a tái turn', () => {
+  let g = rigged({ 2: ['8H'], 3: ['6H', '7H', '2C'] });
+  for (let turn = 0; turn < ROW_SIZE * SEATS - 1; turn += 1) {
+    const seat = turn % SEATS;
+    if (turn > 0) g = applyAction(g, { type: 'draw', seat });
+    const chot = mustShow(g, seat);
+    if (chot) g = applyAction(g, { type: 'show', seat, melds: [] });
+    const cardId = chot && seat === 2 ? '8H'
+      : g.players[seat].hand.find((card) => !['8H', '6H', '7H', '2C'].includes(card.id)).id;
+    g = applyAction(g, { type: 'discard', seat, cardId });
+  }
+  const before = g.players.map((p) => ids(p.discards));
+  assert.equal(g.turn, 3);
+  g = applyAction(g, { type: 'eat', seat: 3, cardIds: ['6H', '7H'] });
+  assert.deepEqual(g.players.map((p) => ids(p.discards)), [
+    before[0].slice(0, -1), [...before[1].slice(0, -1), before[0].at(-1)],
+    [...before[2].slice(0, -1), before[1].at(-1)], before[3],
+  ]);
+  assert.equal(viewFor(g, 3).mustShow, true);
+  assert.throws(() => applyAction(g, { type: 'discard', seat: 3, cardId: '2C' }), /lay down/);
+  g = applyAction(g, { type: 'show', seat: 3, melds: [['6H', '7H', '8H']] });
+  g = applyAction(g, { type: 'discard', seat: 3, cardId: '2C' });
+  assert.equal(g.turn, 0);
+  assert.throws(() => applyAction(g, { type: 'draw', seat: 3 }), /not your turn/);
+
+  g = applyAction(g, { type: 'draw', seat: 0 });
+  assert.equal(mustShow(g, 0), false);
+  g = applyAction(g, { type: 'discard', seat: 0, cardId: g.players[0].hand.at(-1).id });
+  assert.equal(g.phase, 'finished');
+  assert.deepEqual(g.players.map((p) => p.discards.length), Array(SEATS).fill(ROW_SIZE));
+  assert.equal(new Set(ids(allCards(g))).size, 52);
 });
 
 // Seat 0 has laid down 9H 9C 9D and played out its row; seats 2 and 3 still have to play. Seat 1 is on its last turn.
@@ -192,16 +263,28 @@ test('a móm player (no meld) is always last, even with the fewest points', () =
   assert.equal(g.result.loser, 3);
 });
 
-test('ù: a hand that is all melds ends the game with that player first', () => {
-  const win = ['5S', '5C', '5D', '2H', '3H', '4H', '5H', '8C', '9C', '10C'];
-  assert.throws(() => applyAction(rigged({ 0: [...win.slice(0, 9), '13H'] }), { type: 'declareWin', seat: 0 }), /not all melds/);
-  const g = applyAction(rigged({ 0: win }), { type: 'declareWin', seat: 0 });
+test('ù with 3 melds: the game stops at once, the winner has 0 points and everyone else loses', () => {
+  const hand = ['5S', '5C', '5D', '2H', '3H', '4H', '8C', '9C', '10C', '13H'];
+  assert.throws(() => applyAction(rigged({ 0: ['5S', '5C', '5D', '2H', '3H', '4H', '8C', '9C', '12D', '13H'] }), { type: 'declareWin', seat: 0 }), /not all melds/);
+  const g = applyAction(rigged({ 0: hand }), { type: 'declareWin', seat: 0 });
   assert.equal(g.phase, 'finished');
-  assert.equal(g.result.winner, 0);
   assert.equal(g.result.viaU, true);
+  assert.equal(g.result.winner, 0);
   assert.equal(g.result.totals[0], 0);
+  assert.deepEqual([...g.result.losers].sort(), [1, 2, 3]);
+  assert.ok(g.result.losers.includes(g.result.loser), 'the one who kneels is one of the losers');
+  assert.equal(g.players[0].exposed.length, 3);
+  assert.deepEqual(ids(g.players[0].hand), ['13H']);
+  assert.throws(() => applyAction(g, { type: 'discard', seat: 0, cardId: '13H' }), /not your turn/);
+});
+
+test('ù with no leftover (4 + 3 + 3) also wins; you cannot ù after laying down', () => {
+  const g = applyAction(rigged({ 0: ['4S', '4H', '4D', '4C', '2H', '3H', '1H', '8C', '9C', '10C'] }), { type: 'declareWin', seat: 0 });
+  assert.equal(g.result.winner, 0);
   assert.equal(g.players[0].hand.length, 0);
-  assert.equal(g.players[0].exposed.flat().length, 10);
+  const shown = rigged({ 0: ['4S', '4H', '4D', '4C', '2H', '3H', '1H', '8C', '9C', '10C'] });
+  shown.players[0].shown = true;
+  assert.throws(() => applyAction(shown, { type: 'declareWin', seat: 0 }), /cannot win/);
 });
 
 test('viewFor never leaks other hands or the deck', () => {
@@ -223,7 +306,10 @@ test('bots play whole games: cards are conserved, the deck is always enough, eve
       const action = botAction(g, g.turn);
       assert.ok(action, `seed ${seed}: the player to move has no action`);
       if (action.type === 'eat') eats += 1;
+      const isChot = action.type === 'eat' && g.players[g.lastDiscard.seat].discards.length === ROW_SIZE;
+      const before = g.players[action.seat].discards.length;
       g = applyAction(g, action);
+      if (isChot) assert.equal(g.players[action.seat].discards.length, before, `seed ${seed}: the eater keeps their row`);
       const all = allCards(g);
       assert.equal(all.length, 52, `seed ${seed}: card count`);
       assert.equal(new Set(ids(all)).size, 52, `seed ${seed}: duplicates`);
@@ -231,7 +317,8 @@ test('bots play whole games: cards are conserved, the deck is always enough, eve
         [...p.hand, ...p.exposed.flat()].some((x) => x.id === c.id), `seed ${seed}: eaten card left its owner`)));
     }
     assert.equal(g.phase, 'finished', `seed ${seed} did not finish`);
-    const { totals, ranking, winner, loser, mom } = g.result;
+    const { totals, ranking, winner, loser, mom, losers } = g.result;
+    assert.ok(losers.includes(loser));
     assert.deepEqual([...ranking].sort(), [0, 1, 2, 3]);
     assert.equal(winner, ranking[0]);
     assert.equal(loser, ranking[SEATS - 1]);

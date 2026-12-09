@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeCard, createDeck, handPoints } from './cards.js';
-import { canExtend, canWin, findBestMelds, findEatMelds, isMeld, isRun, isSet } from './melds.js';
+import { canExtend, canWin, findBestMelds, findEatMelds, findWinMelds, isMeld, isRun, isSet } from './melds.js';
 
 const c = (rank, suit) => makeCard(rank, suit);
 
@@ -54,10 +54,21 @@ test('best melds can use two melds at once', () => {
   assert.deepEqual(leftover.map((x) => x.id), ['1D']);
 });
 
-test('canWin needs every card inside a meld', () => {
-  assert.ok(canWin([c(5, 'S'), c(5, 'H'), c(5, 'D'), c(8, 'C'), c(9, 'C'), c(10, 'C')]));
-  assert.ok(!canWin([c(5, 'S'), c(5, 'H'), c(5, 'D'), c(8, 'C'), c(9, 'C'), c(11, 'C')]));
+test('ù: no leftover at all (0 điểm), or 3 melds with one card left to throw', () => {
+  assert.ok(canWin([c(5, 'S'), c(5, 'H'), c(5, 'D'), c(8, 'C'), c(9, 'C'), c(10, 'C')]), 'all cards in melds');
+  assert.ok(!canWin([c(5, 'S'), c(5, 'H'), c(5, 'D'), c(8, 'C'), c(9, 'C'), c(11, 'C')]), 'one meld and leftovers');
   assert.ok(!canWin([]));
+  const three = [c(5, 'S'), c(5, 'H'), c(5, 'D'), c(8, 'C'), c(9, 'C'), c(10, 'C'), c(1, 'H'), c(2, 'H'), c(3, 'H'), c(13, 'S')];
+  const win = findWinMelds(three);
+  assert.equal(win.melds.length, 3);
+  assert.deepEqual(win.leftover.map((x) => x.id), ['13S']);
+  const two = [...three.slice(0, 6), c(1, 'H'), c(2, 'H'), c(7, 'D'), c(13, 'S')];
+  assert.equal(findWinMelds(two), null, 'two melds are not enough');
+  // 4 + 3 + 3: no leftover, also ù.
+  assert.ok(canWin([c(4, 'S'), c(4, 'H'), c(4, 'D'), c(4, 'C'), ...three.slice(3, 9)]));
+  // An eaten card must sit in one of the melds.
+  assert.equal(findWinMelds(three, ['13S']), null);
+  assert.ok(findWinMelds(three, ['9C']));
 });
 
 test('findEatMelds lists hand cards that complete a meld with the discard', () => {

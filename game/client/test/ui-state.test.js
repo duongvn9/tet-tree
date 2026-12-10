@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyAction, botAction, createGame, handPoints, makeCard, mustShow, viewFor } from '@tet/phom-shared';
 import {
-  autoShowMelds, cardLabel, characterState, deriveUi, detectEvents, relativePosition, scoreboard, sendTargets, sortHand, translateError,
+  autoShowMelds, canLeaveRoom, cardLabel, characterState, deriveUi, detectEvents, LEAVE_HINT, relativePosition, scoreboard,
+  sendTargets, sortHand, translateError,
 } from '../src/ui-state.js';
 
 const members = [0, 1, 2, 3].map((seat) => ({ seat, name: `P${seat}`, connected: true, isBot: false }));
@@ -61,6 +62,17 @@ test('sảnh: chủ phòng mới bắt đầu được, đủ 4 người mới b
   assert.equal(deriveUi(lobby(4, 0)).canStart, true);
   assert.equal(deriveUi(lobby(4, 1)).canStart, false);
   assert.equal(deriveUi(null).screen, 'join');
+});
+
+test('quyền rời phòng cập nhật theo pha phòng mà server gửi', () => {
+  assert.equal(canLeaveRoom(null), false);
+  for (const gameType of ['phom', 'poker']) {
+    assert.equal(canLeaveRoom({ gameType, phase: 'lobby' }), true);
+    assert.equal(canLeaveRoom({ gameType, phase: 'playing' }), false);
+    assert.equal(canLeaveRoom({ gameType, phase: 'finished' }), true);
+  }
+  assert.equal(canLeaveRoom({ gameType: 'phom', phase: 'draw-face' }), true);
+  assert.equal(translateError('cannot leave while playing'), LEAVE_HINT);
 });
 
 test('người đi đầu có 10 lá: chỉ được đánh, phải chọn đúng một lá', () => {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyAction, createGame, eatOptions, GameError, mustShow, viewFor, ROW_SIZE, SEATS } from './game.js';
-import { botAction } from './bot.js';
+import { botAction, chooseAutoDiscard } from './bot.js';
 import { createDeck } from './cards.js';
 
 const byId = new Map(createDeck().map((c) => [c.id, c]));
@@ -266,7 +266,11 @@ test('a móm player (no meld) is always last, even with the fewest points', () =
 test('ù with 3 melds: the game stops at once, the winner has 0 points and everyone else loses', () => {
   const hand = ['5S', '5C', '5D', '2H', '3H', '4H', '8C', '9C', '10C', '13H'];
   assert.throws(() => applyAction(rigged({ 0: ['5S', '5C', '5D', '2H', '3H', '4H', '8C', '9C', '12D', '13H'] }), { type: 'declareWin', seat: 0 }), /not all melds/);
-  const g = applyAction(rigged({ 0: hand }), { type: 'declareWin', seat: 0 });
+  const ready = withRows(rigged({ 0: hand }), [ROW_SIZE - 1, ROW_SIZE - 1, ROW_SIZE - 1, ROW_SIZE - 1]);
+  assert.equal(mustShow(ready, 0), true);
+  const action = botAction(ready, 0);
+  assert.deepEqual(action, { type: 'declareWin', seat: 0 });
+  const g = applyAction(ready, action);
   assert.equal(g.phase, 'finished');
   assert.equal(g.result.viaU, true);
   assert.equal(g.result.winner, 0);
@@ -296,6 +300,39 @@ test('viewFor never leaks other hands or the deck', () => {
   assert.equal(v.deckCount, g.deck.length);
   const text = JSON.stringify(v);
   for (const card of [...g.deck, ...g.players[0].hand]) assert.ok(!text.includes(`"${card.id}"`), `${card.id} leaked`);
+});
+
+test('auto-discard keeps a king in a meld and uses a fixed order for the highest loose queen', () => {
+  const g = rigged({ 0: ['13H', '13C', '13D', '12C', '12S', '1H', '3C', '5D', '7H', '9S'] });
+  const player = g.players[0];
+  assert.equal(chooseAutoDiscard(player).id, '12S');
+  player.hand.reverse();
+  assert.deepEqual(botAction(g, 0), { type: 'discard', seat: 0, cardId: '12S' });
+});
+
+test('auto-discard respects the eaten card and the cards in its locked meld', () => {
+  const g = rigged({ 0: ['13H', '13D', '13C', '12S', '1H', '3C', '5D', '7H', '9S', '10C'] });
+  const player = g.players[0];
+  player.eaten = cards(['13H']);
+  player.eatMelds = [['13H', '13D', '13C']];
+  assert.throws(() => applyAction(g, { type: 'discard', seat: 0, cardId: '13D' }), /needed for a meld/);
+  assert.throws(() => applyAction(g, { type: 'discard', seat: 0, cardId: '13H' }), /eaten card/);
+  assert.equal(applyAction(g, botAction(g, 0)).lastDiscard.cardId, '12S');
+
+  delete player.eatMelds; // Older hands retain the eaten card without its exact group.
+  assert.equal(applyAction(g, botAction(g, 0)).lastDiscard.cardId, '12S');
+});
+
+test('auto-discard considers overlapping melds when looking for a loose card', () => {
+  const g = rigged({ 0: ['11H', '12H', '13H', '13C', '13D', '10S', '1H', '3C', '5D', '7S'] });
+  assert.equal(applyAction(g, botAction(g, 0)).lastDiscard.cardId, '10S');
+});
+
+test('when every card belongs to a meld, auto-discard minimises the leftover points after laying down', () => {
+  const g = rigged({ 0: ['11H', '12H', '13H', '13C', '13D', '5S', '6S', '7S', '7C', '7D'] });
+  const action = botAction(g, 0);
+  assert.deepEqual(action, { type: 'discard', seat: 0, cardId: '12H' });
+  assert.equal(applyAction(g, action).turn, 1);
 });
 
 test('bots play whole games: cards are conserved, the deck is always enough, every row ends at 4', () => {

@@ -1,7 +1,8 @@
 // One room = up to 4 seats. This class holds no sockets: the server calls it and forwards what it reports.
 import crypto from 'node:crypto';
 import {
-  addStroke, applyAction, botAction, createFaceSession, createGame, endFace, FACE_MS, FaceError, faceOver, GameError, SEATS, viewFor,
+  addStroke, applyAction, botAction, chooseAutoDiscard, createFaceSession, createGame, endFace, FACE_MS, FaceError, faceOver,
+  discardBlockReason, GameError, mustShow, SEATS, viewFor,
 } from '../../shared/src/index.js';
 import { getEmote } from '../../shared/src/emotes.js';
 
@@ -9,12 +10,19 @@ export class RoomError extends Error {}
 const fail = (message) => { throw new RoomError(message); };
 
 const ACTIONS = new Set(['draw', 'eat', 'discard', 'declareWin', 'show', 'send']);
+const DECISION_MS = 30_000;
+const LOBBY_RECONNECT_MS = 60_000;
 const cleanName = (name) => String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 20) || 'Người chơi';
+const decisionStep = (game) => {
+  if (game.turnStage === 'start') return 'take';
+  return mustShow(game, game.turn) ? 'show' : 'discard';
+};
 
 export class Room {
   constructor(id, { botDelayMs = 900, faceMs = FACE_MS, onChange = () => {}, onEmote = () => {}, seed } = {}) {
     this.id = id;
     this.members = []; // { seat, name, token, connected, isBot }
+    this.lobbyTimers = new Map();
     this.phase = 'lobby'; // lobby | playing | draw-face | finished
     this.game = null;
     this.face = null; // phiên vẽ mặt người bét, xem shared/src/face.js
@@ -26,10 +34,15 @@ export class Room {
     this.emoteTimes = new Map();
     this.seed = seed;
     this.timer = null;
+    this.decision = null;
+    this.decisionId = 0;
+    this.disposed = false;
     this.touched = Date.now();
   }
 
-  get host() { return this.members.find((m) => !m.isBot)?.seat ?? null; }
+  get host() {
+    return this.members.find((m) => !m.isBot && !m.left && (this.phase !== 'lobby' || m.connected))?.seat ?? null;
+  }
   bySeat(seat) { return this.members.find((m) => m.seat === seat); }
   byToken(token) { return token ? this.members.find((m) => !m.isBot && m.token === token) : undefined; }
 
@@ -37,7 +50,14 @@ export class Room {
   join({ name, token }) {
     this.touched = Date.now();
     const existing = this.byToken(token);
-    if (existing) { existing.connected = true; if (name) existing.name = cleanName(name); this.pump(); return existing; }
+    if (existing) {
+      this.clearLobbyTimer(existing.seat);
+      existing.connected = true;
+      if (name) existing.name = cleanName(name);
+      if (this.decision?.stalled && this.decision.seat === existing.seat) this.decision = null;
+      this.pump();
+      return existing;
+    }
     if (this.phase !== 'lobby') fail('the game has already started');
     if (this.members.length >= SEATS) fail('the room is full');
     const taken = new Set(this.members.map((m) => m.seat));
@@ -47,18 +67,52 @@ export class Room {
     return member;
   }
 
-  // Closing the page keeps the seat so the player can come back; in the lobby the seat is freed.
+  clearLobbyTimer(seat) {
+    clearTimeout(this.lobbyTimers.get(seat));
+    this.lobbyTimers.delete(seat);
+  }
+
+  clearLobbyTimers() {
+    for (const seat of this.lobbyTimers.keys()) this.clearLobbyTimer(seat);
+  }
+
+  // A lost connection holds the seat for one minute in the lobby and through the hand in play.
   disconnect(seat) {
     const m = this.bySeat(seat);
-    if (!m || m.isBot) return;
+    if (this.disposed || !m || m.isBot) return;
     this.touched = Date.now();
-    if (this.phase === 'lobby') this.members = this.members.filter((x) => x.seat !== seat);
-    else m.connected = false;
+    m.connected = false;
+    if (this.phase === 'lobby' && !this.lobbyTimers.has(seat)) {
+      const timer = setTimeout(() => {
+        if (this.lobbyTimers.get(seat) !== timer) return;
+        this.lobbyTimers.delete(seat);
+        if (this.phase !== 'lobby' || m.connected || this.bySeat(seat) !== m) return;
+        this.members = this.members.filter((member) => member !== m);
+        this.touched = Date.now();
+        this.onChange(this);
+      }, LOBBY_RECONNECT_MS);
+      this.lobbyTimers.set(seat, timer);
+      timer.unref?.();
+    }
     this.stopFaceIfNobodyDraws();
     this.pump();
   }
 
-  leave(seat) { this.disconnect(seat); const m = this.bySeat(seat); if (m) m.token = crypto.randomBytes(24).toString('hex'); }
+  leave(seat) {
+    if (this.phase === 'playing') fail('cannot leave while playing');
+    const member = this.bySeat(seat);
+    if (!member || member.isBot) return;
+    if (this.phase === 'lobby') {
+      this.clearLobbyTimer(seat);
+      this.members = this.members.filter((m) => m !== member);
+      this.touched = Date.now();
+      return;
+    }
+    // Keep the seat in the result while revoking its token and room membership.
+    member.left = true;
+    member.token = null;
+    this.disconnect(seat);
+  }
 
   start(seat, { fillBots = false } = {}) {
     if (seat !== this.host) fail('only the host can start');
@@ -82,7 +136,9 @@ export class Room {
   }
 
   newGame(seed, first) {
+    this.decision = null;
     this.game = createGame({ seed: seed ?? crypto.randomInt(1, 2 ** 31), first });
+    this.clearLobbyTimers();
     clearTimeout(this.faceTimer); this.faceTimer = null; this.face = null;
     this.phase = 'playing';
     this.touched = Date.now();
@@ -138,29 +194,88 @@ export class Room {
     this.touched = Date.now();
     if (this.phase !== 'playing') fail('there is no game running');
     if (!action || !ACTIONS.has(action.type)) fail('unknown action');
+    if (action.decisionId !== undefined && action.decisionId !== this.decision.id) fail('the turn has changed');
+    if (!this.decision.stalled && this.touched >= this.decision.endsAt) fail('the decision time is up');
     const clean = { type: action.type, seat };
     for (const key of ['cardId', 'cardIds', 'melds', 'targetSeat', 'meldIndex']) if (key in action) clean[key] = action[key];
     try { this.playAction(clean); } catch (e) { if (e instanceof GameError) fail(e.message); throw e; }
+    if (this.decision.stalled) this.decision = null;
     this.pump();
   }
 
-  // Seats nobody is sitting at (bots, or players who left) are played by the bot after a short pause.
+  tryAutomaticAction({ seat, step }, chooseAction, play = (action) => this.playAction(action)) {
+    const previous = this.game;
+    let action = null;
+    try {
+      action = chooseAction();
+      if (action) play(action);
+    } catch (error) {
+      console.error('Automatic action failed', { roomId: this.id, seat, step, action }, error);
+    }
+    return this.game !== previous;
+  }
+
+  fallbackAction(seat, step) {
+    if (step === 'take') return { type: 'draw', seat };
+    if (step !== 'discard') return null;
+    const player = this.game.players[seat];
+    const card = player.hand.find(({ id }) => discardBlockReason(player, id) === null);
+    return card ? { type: 'discard', seat, cardId: card.id } : null;
+  }
+
+  // A single timer arbitrates the decision deadline and the earlier bot takeover.
   pump() {
     clearTimeout(this.timer); this.timer = null;
-    if (this.phase !== 'playing') return;
-    const bots = this.members.filter((m) => m.isBot || !m.connected);
-    const ready = bots.find((m) => botAction(this.game, m.seat));
-    if (!ready) return;
-    this.timer = setTimeout(() => {
-      const stillBot = ready.isBot || !ready.connected; // the player may have come back meanwhile
-      const action = stillBot ? botAction(this.game, ready.seat) : null;
-      if (action) {
-        try { this.playAction(action); } catch { /* the state changed under us: pump again */ }
+    if (this.disposed || this.phase !== 'playing') { this.decision = null; return; }
+    const seat = this.game.turn;
+    const step = decisionStep(this.game);
+    const now = Date.now();
+    if (this.decision?.seat !== seat || this.decision.step !== step) {
+      this.decision = { id: ++this.decisionId, seat, step, endsAt: now + DECISION_MS, botAt: null };
+    }
+    const decision = this.decision;
+    if (decision.stalled) return;
+    const member = this.bySeat(seat);
+    const bot = member.isBot || !member.connected;
+    decision.botAt = bot ? decision.botAt ?? now + this.botDelayMs : null;
+    const wakeAt = Math.min(decision.endsAt, decision.botAt ?? Infinity);
+    const timer = setTimeout(() => {
+      if (this.timer !== timer || this.decision !== decision || this.phase !== 'playing'
+        || this.game.turn !== seat || this.bySeat(seat) !== member || decisionStep(this.game) !== step) return;
+      this.timer = null;
+      const currentTime = Date.now();
+      if (currentTime < wakeAt) {
+        this.pump();
+        return;
       }
-      this.onChange(this);
+      const previous = this.game;
+      const expired = currentTime >= decision.endsAt;
+      const sameStep = () => this.phase === 'playing' && this.game.turn === seat && decisionStep(this.game) === step;
+      decision.botAt = null;
+      const played = this.tryAutomaticAction(decision, () => expired ? this.timeoutAction(seat, step) : botAction(this.game, seat));
+      if (!played) this.tryAutomaticAction(decision, () => botAction(this.game, seat));
+      if ((!played || expired) && sameStep()) {
+        // A bot may have sent a card without finishing the discard step.
+        this.tryAutomaticAction(decision, () => this.fallbackAction(seat, step));
+        if (sameStep()) {
+          decision.stalled = true;
+          console.error('Automatic decision stalled', { roomId: this.id, seat, step });
+        }
+      }
+      if (this.game !== previous) this.touched = currentTime;
       this.pump();
-    }, this.botDelayMs);
-    this.timer.unref?.();
+      if (this.game !== previous) this.onChange(this);
+    }, Math.max(0, wakeAt - now));
+    this.timer = timer;
+    timer.unref?.();
+  }
+
+  timeoutAction(seat, step) {
+    if (step === 'take') return { type: 'draw', seat };
+    if (step === 'show') return botAction(this.game, seat);
+    // Gửi bài shares the discard deadline. Expiring it must finish the turn.
+    const card = chooseAutoDiscard(this.game.players[seat]);
+    return card ? { type: 'discard', seat, cardId: card.id } : botAction(this.game, seat);
   }
 
   // Hết ván: ba người không bét vẽ lên mặt người bét trong faceMs, rồi mới sang 'finished' (được chơi lại).
@@ -199,7 +314,12 @@ export class Room {
     } catch (e) { if (e instanceof FaceError) fail(e.message); throw e; }
   }
 
-  dispose() { clearTimeout(this.timer); this.timer = null; clearTimeout(this.faceTimer); this.faceTimer = null; }
+  dispose() {
+    this.disposed = true;
+    this.clearLobbyTimers();
+    clearTimeout(this.timer); this.timer = null;
+    clearTimeout(this.faceTimer); this.faceTimer = null;
+  }
 
   publicRoom() {
     return {
@@ -212,7 +332,13 @@ export class Room {
     return {
       room: this.publicRoom(),
       you: seat,
-      game: this.game ? viewFor(this.game, seat) : null,
+      game: this.game ? {
+        ...viewFor(this.game, seat),
+        decision: this.decision && {
+          id: this.decision.id, step: this.decision.step, seat: this.decision.seat,
+          remainingMs: Math.max(0, this.decision.endsAt - Date.now()),
+        },
+      } : null,
       face: this.face && {
         loser: this.face.loser, artists: this.face.artists, over: this.phase !== 'draw-face',
         remainingMs: this.phase === 'draw-face' ? Math.max(0, this.face.endsAt - Date.now()) : 0,

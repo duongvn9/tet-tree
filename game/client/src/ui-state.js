@@ -30,14 +30,21 @@ export const relativePosition = (seat, you) => (seat - (you >= 0 ? you : 0) + SE
 
 const nameOf = (room, seat) => room?.members.find((m) => m.seat === seat)?.name ?? `Ghế ${seat + 1}`;
 
+export const LEAVE_HINT = 'Bạn có thể rời phòng sau khi ván kết thúc';
+export const canLeaveRoom = (room) => ['lobby', 'draw-face', 'finished'].includes(room?.phase);
+
 // Thông báo lỗi server (tiếng Anh, ổn định) -> tiếng Việt cho người chơi.
 const ERRORS = [
+  [/cannot leave while playing/, LEAVE_HINT],
+  [/seat replaced/, 'Ghế của bạn đang mở ở tab khác. Bấm Vào phòng để chuyển ghế về tab này.'],
   [/room not found/, 'Không tìm thấy phòng. Có thể phòng đã hết hạn.'],
   [/already started/, 'Ván đã bắt đầu, không vào thêm được.'],
   [/room is full/, 'Phòng đã đủ 4 người.'],
   [/only the host/, 'Chỉ chủ phòng làm được việc này.'],
   [/waiting for 4 players/, 'Cần đủ 4 người, hoặc bấm "Chơi thử với bot".'],
   [/not your turn/, 'Chưa tới lượt bạn.'],
+  [/the turn has changed/, 'Bàn đã chuyển sang bước tiếp theo.'],
+  [/the decision time is up/, 'Đã hết thời gian cho bước này.'],
   [/already took a card/, 'Bạn đã bốc hoặc ăn ở lượt này rồi.'],
   [/deck is empty/, 'Hết bài để bốc.'],
   [/nothing to eat/, 'Không có lá nào để ăn.'],

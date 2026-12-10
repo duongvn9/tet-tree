@@ -1,7 +1,7 @@
 import { HAND_NAMES } from '../../shared/src/poker/rank.js';
 import { esc, faceHtml, scoreCards, spoken } from './card-view.js';
 import { createTable } from './table.js';
-import { isRedCard, translateError } from './ui-state.js';
+import { canLeaveRoom, isRedCard, LEAVE_HINT, translateError } from './ui-state.js';
 
 const STREETS = { preflop: 'Pre-flop', flop: 'Flop', turn: 'Turn', river: 'River' };
 const ERRORS = {
@@ -24,6 +24,7 @@ export function createPokerView(app, { net, emotes, toast, leave }) {
         <span id="poker-clock" role="timer" aria-label="Thời gian còn lại"></span>
         <span class="net" id="poker-net"></span>
         <button class="btn ghost small" id="poker-leave" type="button">Rời</button>
+        <span class="visually-hidden" id="poker-leave-hint">${LEAVE_HINT}</span>
       </header>
       <div id="table">
         <div class="table-emote-tools poker-emote-tools" data-emote-mount></div>
@@ -43,6 +44,7 @@ export function createPokerView(app, { net, emotes, toast, leave }) {
   const privateHand = get('.poker-hand');
   const publicBoard = get('#poker-public');
   const tableEl = get('#table');
+  const leaveButton = get('#poker-leave');
   let state;
   let table;
   let online = false;
@@ -52,7 +54,7 @@ export function createPokerView(app, { net, emotes, toast, leave }) {
   let handKey;
   let deadline = 0;
 
-  get('#poker-leave').onclick = leave;
+  leaveButton.onclick = leave;
   emotes.mount(get('[data-emote-mount]'), get('.emote-layer'));
   createTable(tableEl, () => emotes.place()).then((result) => {
     if (disposed) { result.destroy(); return; }
@@ -124,13 +126,16 @@ export function createPokerView(app, { net, emotes, toast, leave }) {
     if (focus) [...controls.querySelectorAll('[data-move]')].find((button) => button.dataset.move === focus)?.focus();
   }
 
-  function update(nextState, isOnline) {
-    const { game, you } = nextState;
+  function update(nextState, isOnline, leavePending) {
+    const { game, room, you } = nextState;
     if (state?.game.handId !== game.handId || state?.game.revision !== game.revision) {
       deadline = game.remainingMs === null ? 0 : performance.now() + game.remainingMs;
     }
     state = nextState;
     online = isOnline;
+    leaveButton.setAttribute('aria-disabled', String(leavePending || !canLeaveRoom(room)));
+    if (room.phase === 'playing') leaveButton.setAttribute('aria-describedby', 'poker-leave-hint');
+    else leaveButton.removeAttribute('aria-describedby');
     const message = game.result ? `Ván ${game.handId} · Kết quả`
       : `Ván ${game.handId} · ${STREETS[game.street]} · ${game.turn === you ? 'Đến lượt bạn' : `Lượt ${name(game.turn)}`}`;
     if (status.textContent !== message) status.textContent = message;

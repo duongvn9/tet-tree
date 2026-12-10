@@ -61,6 +61,7 @@ export class PokerRoom extends Room {
     }));
     const deck = shuffle(createDeck(), () => randomInt(2 ** 32) / 2 ** 32);
     this.game = createPokerHand({ seats, previous, handId: ++this.handId, deck });
+    this.clearLobbyTimers();
     this.updatePhase();
     this.pump();
   }
@@ -88,32 +89,37 @@ export class PokerRoom extends Room {
     this.touched = Date.now();
   }
 
-  leave(seat) {
-    const member = this.bySeat(seat);
-    if (member) member.left = true;
-    super.leave(seat);
-  }
-
   pump() {
     if (this.scheduled === this.game) return;
     this.scheduled = this.game;
     clearTimeout(this.timer);
     this.timer = null;
     this.deadline = null;
-    if (this.phase !== 'playing') return;
+    if (this.disposed || this.phase !== 'playing') return;
     const game = this.game;
     const seat = game.turn;
-    const isBot = this.bySeat(seat).isBot;
-    const delay = isBot ? this.botDelayMs : this.turnMs;
+    const member = this.bySeat(seat);
+    const delay = member.isBot ? this.botDelayMs : this.turnMs;
     this.deadline = Date.now() + delay;
-    this.timer = setTimeout(() => {
-      if (this.game !== game) return;
-      const legal = legalPokerActions(game, seat);
-      const type = isBot ? botMove(game, seat, legal) : legal.check ? 'check' : 'fold';
-      this.playPoker({ seat, type });
-      this.onChange(this);
+    const timer = setTimeout(() => {
+      if (this.timer !== timer || this.game !== game) return;
+      this.timer = null;
+      const decision = { seat, step: game.street };
+      const safeMove = (legal) => legal.check ? 'check' : 'fold';
+      const chooseBotMove = (legal) => botMove(game, seat, legal);
+      const attempt = (chooseType) => this.tryAutomaticAction(decision, () => {
+        const legal = legalPokerActions(game, seat);
+        return legal && { seat, type: chooseType(legal) };
+      }, (action) => this.playPoker(action));
+      if (attempt(member.isBot ? chooseBotMove : safeMove) || attempt(chooseBotMove) || attempt(safeMove)) {
+        this.pump();
+        this.onChange(this);
+      } else {
+        console.error('Automatic decision stalled', { roomId: this.id, ...decision });
+      }
     }, delay);
-    this.timer.unref?.();
+    this.timer = timer;
+    timer.unref?.();
   }
 
   view(seat) {

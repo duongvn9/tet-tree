@@ -28,6 +28,7 @@ export function connectRoom(roomId, { onState, onStatus, onJoinError, onFaceStro
   const socket = io(SERVER || undefined, { transports: ['websocket', 'polling'] });
   let name = savedName();
   let joined = false;
+  let replaced = false;
 
   const emit = (event, payload) => new Promise((resolve) => {
     if (!socket.connected) { resolve({ ok: false, error: 'offline' }); return; }
@@ -46,22 +47,40 @@ export function connectRoom(roomId, { onState, onStatus, onJoinError, onFaceStro
     return ack;
   };
 
-  socket.on('connect', () => { onStatus('connecting'); if (joined || savedToken(roomId)) join(); else onStatus('online'); });
+  socket.on('connect', () => {
+    onStatus('connecting');
+    if (!replaced && (joined || savedToken(roomId))) void join();
+    else onStatus('online');
+  });
   socket.on('disconnect', () => onStatus('offline'));
   socket.io.on('reconnect_attempt', () => onStatus('reconnecting'));
   socket.on('state', onState);
+  socket.on('seat-replaced', () => {
+    replaced = true;
+    joined = false;
+    onJoinError('seat replaced');
+  });
   socket.on('face-stroke', onFaceStroke); // nét vẽ mặt, gửi riêng cho nhẹ
   socket.on('emote', onEmote);
 
   return {
     hasToken: () => Boolean(savedToken(roomId)),
-    join: (newName) => { name = newName; localStorage.setItem('phom:name', newName); return join(); },
+    join: (newName) => { replaced = false; name = newName; localStorage.setItem('phom:name', newName); return join(); },
     start: (fillBots) => emit('start', { fillBots }),
     rematch: (handId) => emit('rematch', { handId }),
     act: (action) => emit('action', action),
     stroke: (stroke) => emit('stroke', stroke),
     sendEmote: (emote) => emit('emote', emote),
-    leave: async () => { const ack = await emit('leave', {}); forgetToken(roomId); socket.close(); return ack; },
+    leave: async () => {
+      const token = savedToken(roomId);
+      const ack = await emit('leave', {});
+      if (ack.ok) {
+        joined = false;
+        if (savedToken(roomId) === token) forgetToken(roomId);
+        socket.close();
+      }
+      return ack;
+    },
     close: () => socket.close(),
   };
 }

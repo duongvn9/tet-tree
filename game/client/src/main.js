@@ -9,11 +9,13 @@ import { esc, faceHtml, scoreCards, spoken } from './card-view.js';
 import { createPokerView, pokerError } from './poker-view.js';
 import { createTable } from './table.js';
 import {
-  autoShowMelds, cardLabel, deriveUi, detectEvents, isRedCard, scoreboard, sortHand, suggestMelds, translateError,
+  autoShowMelds, canLeaveRoom, cardLabel, deriveUi, detectEvents, isRedCard, LEAVE_HINT, scoreboard, sortHand,
+  suggestMelds, translateError,
 } from './ui-state.js';
 
 const app = document.getElementById('app');
 const toastEl = document.getElementById('toast');
+const PHOM_STEPS = { take: 'Bốc / Ăn', show: 'Hạ bài', discard: 'Đánh bài' };
 let toastTimer;
 function toast(message) {
   toastEl.textContent = message;
@@ -83,7 +85,11 @@ function roomPage(roomId) {
   let stopRotatePrompt;
   let handObserver;
   let drawPreview = null;
+  let clockEnd = 0;
+  let clockTimer;
   let disposed = false;
+  let leavePending = false;
+  const leaveDisabled = () => leavePending || !canLeaveRoom(state?.room);
 
   const emotes = createEmoteView({
     send: (message) => net.sendEmote(message),
@@ -102,13 +108,15 @@ function roomPage(roomId) {
         render();
         return;
       }
+      const decision = s.game?.decision;
+      const sameDecision = decision && state?.game?.decision?.id === decision.id;
+      const end = decision ? performance.now() + decision.remainingMs : 0;
+      clockEnd = sameDecision ? Math.min(clockEnd, end) : end;
       events = detectEvents(state?.game, s?.game);
       const drawn = events.find((event) => event.kind === 'draw' && event.seat === s.you)?.card;
       const origin = drawn && table?.deckAnchor();
-      if (drawn) {
-        stopDrawPreview();
-        local.sort = 'meld';
-      }
+      if (drawn || state?.game?.decision?.id !== decision?.id) stopDrawPreview();
+      if (drawn) local.sort = 'meld';
       // Vừa vẽ xong: giữ khung mở để mọi người xem mặt và tải PNG; ván mới thì đóng.
       if (state?.room.phase === 'draw-face' && s?.room.phase === 'finished') local.showFace = true;
       if (s?.room.phase === 'playing') local.showFace = false;
@@ -117,7 +125,7 @@ function roomPage(roomId) {
       if (drawn) void revealDraw(drawn, origin);
       maybeAutoShow();
     },
-    onStatus: (status) => { local.net = status; render(); },
+    onStatus: (status) => { local.net = status; render(); if (status === 'online') maybeAutoShow(); },
     onJoinError: (error) => { local.joinError = translateError(error); state = null; render(); },
     onFaceStroke: (stroke) => faceView?.addStroke(stroke),
     onEmote: (event) => emotes.show(event),
@@ -138,15 +146,20 @@ function roomPage(roomId) {
   // Hạ tự động (bật mặc định, tắt được): tới lượt cuối là tự lấy các phỏm tốt nhất rồi hạ, mỗi lượt gửi một lần.
   // Bài ù được thì không tự hạ, để người chơi bấm Ù.
   async function maybeAutoShow() {
-    if (!local.autoShow || !state?.game || drawPreview) return;
+    if (!local.autoShow || !state?.game || drawPreview || local.net !== 'online' || gameType !== 'phom') return;
     const ui = deriveUi(state, local);
     const hand = state.game.players[state.you]?.hand ?? [];
     const melds = autoShowMelds(ui, hand);
-    const key = `${state.game.deckCount}:${state.game.turn}:${hand.length}`;
+    const key = state.game.decision?.id ?? `${state.game.deckCount}:${state.game.turn}:${hand.length}`;
     if (!melds || local.autoShowSent === key) return;
     local.autoShowSent = key;
-    const ack = await send(net.act({ type: 'show', melds }));
+    const ack = await actPhom({ type: 'show', melds });
+    if (ack?.error === 'offline' && local.autoShowSent === key) local.autoShowSent = null;
     if (ack?.ok) toast(melds.length ? `Đã tự hạ ${melds.length} phỏm` : 'Móm: không có phỏm để hạ');
+  }
+
+  function actPhom(action) {
+    return send(net.act({ ...action, decisionId: state.game.decision?.id }));
   }
 
   async function send(promise) {
@@ -163,6 +176,7 @@ function roomPage(roomId) {
 
   function destroyTable() {
     stopDrawPreview();
+    clearInterval(clockTimer); clockTimer = undefined;
     stopRotatePrompt?.(); stopRotatePrompt = null;
     handObserver?.disconnect(); handObserver = null;
     table?.destroy(); table = null; tablePromise = null;
@@ -178,7 +192,7 @@ function roomPage(roomId) {
         destroyTable();
         poker = createPokerView(app, { net, emotes, toast, leave });
       }
-      return poker.update(state, local.net === 'online');
+      return poker.update(state, local.net === 'online', leavePending);
     }
     const pokerLobby = state?.room.gameType === 'poker';
     const players = state?.room.members.length;
@@ -233,7 +247,8 @@ function roomPage(roomId) {
     const seats = [0, 1, 2, 3].map((seat) => {
       const m = room.members.find((x) => x.seat === seat);
       if (!m) return `<li class="empty">Ghế ${seat + 1}: còn trống</li>`;
-      const tags = [m.seat === room.host ? 'chủ phòng' : '', m.seat === you ? 'bạn' : ''].filter(Boolean).join(', ');
+      const tags = [m.seat === room.host ? 'chủ phòng' : '', m.seat === you ? 'bạn' : '',
+        m.connected ? '' : 'mất kết nối'].filter(Boolean).join(', ');
       return `<li data-emote-seat="${seat}"><span>${esc(m.name)}</span><span class="muted">${tags}</span></li>`;
     }).join('');
     app.innerHTML = `
@@ -251,7 +266,8 @@ function roomPage(roomId) {
           <button class="btn gold" id="bots">Chơi thử với bot</button></div>
           <p class="muted">"Chơi thử với bot" điền bot vào các ghế trống.</p>`
         : '<p class="muted">Chờ chủ phòng bắt đầu.</p>'}
-        <div class="row" style="margin-top:12px"><button class="btn ghost small" id="leave">Rời phòng</button></div>
+        <div class="row" style="margin-top:12px"><button class="btn ghost small" id="leave" type="button"
+          ${leaveDisabled() ? 'disabled' : ''}>Rời phòng</button></div>
       </div></main>`;
     app.querySelector('#copy').onclick = async () => {
       try { await navigator.clipboard.writeText(link); toast('Đã sao chép link'); } catch { toast('Không sao chép được, hãy chép tay.'); }
@@ -265,11 +281,20 @@ function roomPage(roomId) {
   const netLabel = () => ({ online: 'Đã kết nối', connecting: 'Đang kết nối…', reconnecting: 'Mất kết nối, đang thử lại…', offline: 'Mất kết nối' })[local.net];
 
   async function leave() {
-    const message = gameType === 'poker' ? 'Rời phòng Poker và bỏ ghế của bạn?'
-      : 'Rời phòng? Ghế của bạn sẽ do bot đánh thay nếu ván đang chơi.';
-    if (!confirm(message)) return;
-    await net.leave();
-    navigate('/');
+    if (state?.room.phase === 'playing') {
+      toast(LEAVE_HINT);
+      return;
+    }
+    if (leaveDisabled() || !confirm('Rời phòng và bỏ ghế của bạn?')) return;
+    leavePending = true;
+    render();
+    try {
+      const ack = await send(net.leave());
+      if (ack?.ok && !disposed) navigate('/');
+    } finally {
+      leavePending = false;
+      render();
+    }
   }
 
   // Khung bàn chơi dựng một lần, các phần bên trong cập nhật theo từng state.
@@ -277,8 +302,10 @@ function roomPage(roomId) {
     if (app.querySelector('.game')) return;
     app.innerHTML = `
       <div class="game">
-        <div class="bar"><span class="status" id="status" aria-live="polite"></span><span class="net" id="net"></span>
-          <button class="btn ghost small" id="leave">Rời</button></div>
+        <div class="bar"><span class="status" id="status" aria-live="polite"></span>
+          <span class="phom-clock" id="phom-clock" role="timer" hidden></span><span class="net" id="net"></span>
+          <button class="btn ghost small" id="leave" type="button">Rời</button>
+          <span class="visually-hidden" id="leave-hint">${LEAVE_HINT}</span></div>
         <div id="offline"></div>
         <div id="table">
           <div class="center-ui"><p class="hint" id="hint" aria-live="polite"></p><div class="center-actions" id="center-actions"></div></div>
@@ -303,6 +330,7 @@ function roomPage(roomId) {
     stopRotatePrompt = mountRotatePrompt(app.querySelector('.game'));
     faceView = createFaceView(app.querySelector('#face'), {
       sendStroke: (stroke) => net.stroke(stroke),
+      onLeave: leave,
       onClose: () => { local.showFace = false; render(); },
       toast: (error) => toast(error === 'offline' ? 'Đang mất kết nối.' : translateError(error)),
     });
@@ -332,6 +360,17 @@ function roomPage(roomId) {
     });
     handObserver = new ResizeObserver(fitHand);
     handObserver.observe(app.querySelector('#hand'));
+    clockTimer = setInterval(updateDecisionClock, 200);
+  }
+
+  function updateDecisionClock() {
+    const clock = app.querySelector('#phom-clock');
+    const decision = state?.game?.decision;
+    clock.hidden = !decision;
+    if (!decision) return;
+    const seconds = Math.max(0, Math.ceil((clockEnd - performance.now()) / 1000));
+    const text = `${PHOM_STEPS[decision.step]} · ${seconds} giây`;
+    if (clock.textContent !== text) clock.textContent = text;
   }
 
   function fitHand() {
@@ -406,6 +445,11 @@ function roomPage(roomId) {
     const hand = sortHand(me?.hand ?? [], local.sort, ui.eatenIds, me?.eatMelds);
 
     app.querySelector('#status').textContent = ui.status;
+    updateDecisionClock();
+    const leaveButton = app.querySelector('#leave');
+    leaveButton.setAttribute('aria-disabled', String(leaveDisabled()));
+    if (room.phase === 'playing') leaveButton.setAttribute('aria-describedby', 'leave-hint');
+    else leaveButton.removeAttribute('aria-describedby');
     const netEl = app.querySelector('#net');
     netEl.textContent = local.net === 'online' ? 'Trực tuyến' : 'Mất kết nối';
     netEl.className = `net ${local.net === 'online' ? '' : 'bad'}`;
@@ -443,14 +487,14 @@ function roomPage(roomId) {
     fitHand();
     app.querySelector('#center-actions').innerHTML = centerButtons(ui);
     const faceOpen = Boolean(state.face) && (room.phase === 'draw-face' || local.showFace);
-    faceView.update(state, { open: faceOpen });
+    faceView.update(state, { open: faceOpen, leaveDisabled: leaveDisabled() });
     const modal = app.querySelector('#modal');
     const previousBody = modal.querySelector('.result-body');
     const showResult = game.phase === 'finished' && !local.hideResult && !faceOpen;
     const openSeats = new Set([...modal.querySelectorAll('details[open]')].map((el) => el.dataset.resultSeat));
     const scroll = previousBody?.scrollTop ?? 0;
     modal.innerHTML = showResult ? resultModal(ui, room, openSeats) : '';
-    for (const el of app.querySelectorAll('.bar, #offline, #table, .dock')) el.inert = showResult;
+    for (const el of app.querySelectorAll('.bar, #offline, #table, .dock')) el.inert = showResult || faceOpen;
     const emoteHost = app.querySelector('.modal:not([hidden]) [data-emote-mount]') ?? app.querySelector('#table [data-emote-mount]');
     emotes.mount(emoteHost, showResult ? null : app.querySelector('.emote-layer'), showResult ? modal : null);
 
@@ -551,6 +595,7 @@ function roomPage(roomId) {
         : `<p class="result-waiting">Chờ ${esc(room.members.find((m) => m.seat === room.host)?.name ?? 'chủ phòng')} bắt đầu ván mới.</p>`}
           <button class="btn ghost" data-action="hideResult" data-key="act-hideResult">Xem bàn</button>
           ${state.face ? '<button class="btn result-face-action" data-action="showFace" data-key="act-showFace">Xem mặt người bét</button>' : ''}
+          <button class="btn ghost" type="button" data-action="leave" data-key="act-leave" ${leaveDisabled() ? 'disabled' : ''}>Rời phòng</button>
         </footer>
       </div>
     </div>`;
@@ -573,24 +618,24 @@ function roomPage(roomId) {
     const ui = deriveUi(state, local);
     const hand = state.game.players[state.you].hand ?? [];
     switch (action) {
-      case 'draw': return send(net.act({ type: 'draw' }));
-      case 'eat': return send(net.act({ type: 'eat', cardIds: ui.eatChoices[Number(arg)].cardIds }));
+      case 'draw': return actPhom({ type: 'draw' });
+      case 'eat': return actPhom({ type: 'eat', cardIds: ui.eatChoices[Number(arg)].cardIds });
       case 'discard': {
         if (!ui.can.discard) return;
-        const ack = await send(net.act({ type: 'discard', cardId: local.selected[0] }));
+        const ack = await actPhom({ type: 'discard', cardId: local.selected[0] });
         if (ack.ok) local.selected = [];
         return render();
       }
-      case 'win': return send(net.act({ type: 'declareWin' }));
+      case 'win': return actPhom({ type: 'declareWin' });
       case 'group': local.pending = [...local.pending, [...local.selected]]; local.selected = []; return render();
       case 'ungroup': local.pending = []; return render();
       case 'suggest': local.pending = suggestMelds(hand, ui.eatenIds, ui.eatMelds); local.selected = []; return render();
-      case 'autoShowNow': { const ack = await send(net.act({ type: 'show', melds: suggestMelds(hand, ui.eatenIds, ui.eatMelds) })); if (ack.ok) local.pending = []; return render(); }
+      case 'autoShowNow': { const ack = await actPhom({ type: 'show', melds: suggestMelds(hand, ui.eatenIds, ui.eatMelds) }); if (ack.ok) local.pending = []; return render(); }
       case 'toggleAutoShow': local.autoShow = !local.autoShow; localStorage.setItem(AUTO_SHOW, local.autoShow ? 'on' : 'off'); render(); return maybeAutoShow();
-      case 'show': { const ack = await send(net.act({ type: 'show', melds: local.pending })); if (ack.ok) local.pending = []; return render(); }
+      case 'show': { const ack = await actPhom({ type: 'show', melds: local.pending }); if (ack.ok) local.pending = []; return render(); }
       case 'send': {
         const [targetSeat, meldIndex] = arg.split(':').map(Number);
-        const ack = await send(net.act({ type: 'send', cardId: local.selected[0], targetSeat, meldIndex }));
+        const ack = await actPhom({ type: 'send', cardId: local.selected[0], targetSeat, meldIndex });
         if (ack.ok) local.selected = [];
         return render();
       }
@@ -598,6 +643,7 @@ function roomPage(roomId) {
       case 'hideResult': local.hideResult = true; return render();
       case 'showResult': local.hideResult = false; return render();
       case 'showFace': local.showFace = true; return render();
+      case 'leave': return leave();
       default: return undefined;
     }
   }

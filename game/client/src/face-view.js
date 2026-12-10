@@ -41,11 +41,11 @@ function drawStroke(ctx, { color, width, points }) {
   ctx.stroke();
 }
 
-export function createFaceView(root, { sendStroke, onClose, toast }) {
+export function createFaceView(root, { sendStroke, onClose, onLeave, toast }) {
   root.innerHTML = `
     <div class="modal face" role="dialog" aria-modal="true" aria-labelledby="ftitle" hidden><div class="box">
       <div class="modal-emote-tools" data-emote-mount></div>
-      <div class="face-head"><h1 id="ftitle"></h1><span class="timer" id="ftimer" aria-hidden="true"></span></div>
+      <div class="face-head"><h1 id="ftitle" tabindex="-1"></h1><span class="timer" id="ftimer" aria-hidden="true"></span></div>
       <p class="muted" id="fsub" aria-live="polite"></p>
       <canvas id="fcanvas" width="${PX}" height="${PX}" role="img"></canvas>
       <div class="face-tools" id="ftools">
@@ -54,12 +54,17 @@ export function createFaceView(root, { sendStroke, onClose, toast }) {
         <div class="widths" role="group" aria-label="Cỡ bút">${FACE_WIDTHS.map((w, i) => `
           <button class="btn ghost small" data-width="${w}" aria-pressed="${i === 1}">${WIDTH_NAMES[i]}</button>`).join('')}</div>
       </div>
-      <div class="row" id="fdone">
+      <div class="row">
         <button class="btn gold" id="fsave">Tải ảnh PNG</button>
         <button class="btn ghost" id="fclose">Xem bảng điểm</button>
+        <button class="btn ghost" id="face-leave" type="button">Rời phòng</button>
       </div>
     </div></div>`;
   const modal = root.querySelector('.modal');
+  const title = root.querySelector('#ftitle');
+  const close = root.querySelector('#fclose');
+  const save = root.querySelector('#fsave');
+  const leave = root.querySelector('#face-leave');
   const canvas = root.querySelector('#fcanvas');
   const ctx = canvas.getContext('2d');
   const layer = document.createElement('canvas'); // lớp nét vẽ, cắt theo mask rồi mới chồng lên nền
@@ -140,8 +145,9 @@ export function createFaceView(root, { sendStroke, onClose, toast }) {
     if (c) { pen = { ...pen, color: c.dataset.color }; root.querySelectorAll('[data-color]').forEach((b) => b.setAttribute('aria-pressed', String(b === c))); }
     if (w) { pen = { ...pen, width: Number(w.dataset.width) }; root.querySelectorAll('[data-width]').forEach((b) => b.setAttribute('aria-pressed', String(b === w))); }
   });
-  root.querySelector('#fclose').onclick = onClose;
-  root.querySelector('#fsave').onclick = () => {
+  close.onclick = onClose;
+  leave.onclick = onLeave;
+  save.onclick = () => {
     paint();
     const a = document.createElement('a');
     a.href = canvas.toDataURL('image/png');
@@ -149,7 +155,7 @@ export function createFaceView(root, { sendStroke, onClose, toast }) {
     a.click();
   };
 
-  function update(next, { open }) {
+  function update(next, { open, leaveDisabled }) {
     state = next;
     role = faceRole(state);
     if (!role || !open) { modal.hidden = true; stopDrawing(); pending = []; cancelAnimationFrame(raf); raf = 0; return; }
@@ -163,7 +169,7 @@ export function createFaceView(root, { sendStroke, onClose, toast }) {
     }
 
     const you = role.isLoser ? 'bạn' : role.loserName;
-    root.querySelector('#ftitle').textContent = role.drawing ? `Vẽ lên mặt ${you}!` : `Mặt ${you} sau ván này`;
+    title.textContent = role.drawing ? `Vẽ lên mặt ${you}!` : `Mặt ${you} sau ván này`;
     const who = role.artistNames.length ? role.artistNames.join(', ') : 'không ai (chỉ có bot)';
     root.querySelector('#fsub').textContent = role.isLoser
       ? (role.drawing ? `Bạn bét. ${who} đang vẽ lên mặt bạn.` : 'Bạn bét ván này.')
@@ -171,13 +177,14 @@ export function createFaceView(root, { sendStroke, onClose, toast }) {
         : role.drawing ? `${who} đang vẽ.` : `Người vẽ: ${who}. ${role.strokeCount} nét.`;
     root.querySelector('#ftimer').hidden = !role.drawing;
     root.querySelector('#ftools').hidden = !role.canDraw;
-    root.querySelector('#fdone').hidden = role.drawing;
+    save.hidden = close.hidden = role.drawing;
+    leave.disabled = leaveDisabled;
     canvas.classList.toggle('can-draw', role.canDraw);
     canvas.setAttribute('aria-label', `Mặt của ${role.loserName}${role.strokeCount ? `, đã có ${role.strokeCount} nét vẽ` : ''}`);
     const justOpened = modal.hidden || wasDrawing; // mở khung, hoặc vừa hết giờ
     modal.hidden = false;
     wasDrawing = role.drawing;
-    if (justOpened && !role.drawing) root.querySelector('#fsave').focus();
+    if (justOpened) (role.drawing ? title : save).focus({ preventScroll: true });
     dirty = true;
     if (!raf) raf = requestAnimationFrame(tick);
   }

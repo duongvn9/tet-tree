@@ -92,7 +92,10 @@ export function createServer({ port = 0, botDelayMs = 900, faceMs, pokerTurnMs, 
         broadcast(room);
       }
       const previous = owner.get(joined);
-      if (previous && previous !== socket) previous.leave(target.id);
+      if (previous && previous !== socket) {
+        previous.leave(target.id);
+        previous.emit('seat-replaced');
+      }
       member = joined;
       owner.set(member, socket);
       room = target; socket.data.seat = member.seat; socket.join(target.id);

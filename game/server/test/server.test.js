@@ -47,6 +47,29 @@ test('rooms: create, inspect, join, reject a fifth player', async () => {
   } finally { await server.close(); }
 });
 
+for (const gameType of ['phom', 'poker']) {
+  test(`${gameType}: disconnect keeps the lobby seat, while leave frees it and revokes the token`, async () => {
+    const { server, base, post } = await startServer();
+    try {
+      const { id } = await post(`/api/rooms?gameType=${gameType}`);
+      const host = await player(base, id, 'Host');
+      const guest = await player(base, id, 'Guest');
+      host.socket.close();
+      await guest.waitFor((v) => v.room.members.some((m) => m.seat === host.seat && !m.connected));
+      const back = await player(base, id, 'Host', host.token);
+      assert.equal(back.seat, host.seat);
+      assert.equal(back.token, host.token);
+
+      assert.equal((await emit(back.socket, 'leave', {})).ok, true);
+      await guest.waitFor((v) => v.room.host === guest.seat && v.room.members.length === 1);
+      const newcomer = await player(base, id, 'Newcomer', host.token);
+      assert.equal(newcomer.seat, host.seat);
+      assert.notEqual(newcomer.token, host.token);
+      [guest, back, newcomer].forEach((p) => p.socket.close());
+    } finally { await server.close(); }
+  });
+}
+
 test('start rules, hidden hands and server-side seats', async () => {
   const { server, base, post } = await startServer(60_000);
   try {
@@ -141,6 +164,41 @@ test('a player who disconnects is replaced by a bot and gets the seat back with 
     assert.ok(Array.isArray(view.game.players[1].hand));
     assert.equal(view.room.members[1].connected, true);
     ps.forEach((p) => p.socket.close()); back.socket.close();
+  } finally { await server.close(); }
+});
+
+test('Phỏm rejects leave during play and accepts it while drawing and after drawing', async () => {
+  const { server, base, post } = await startServer(60_000, 60_000);
+  try {
+    const { id } = await post('/api/rooms');
+    const ps = [];
+    for (let i = 0; i < 4; i += 1) ps.push(await player(base, id, `P${i}`));
+    const room = server.rooms.get(id);
+    room.seed = 7;
+    assert.equal((await emit(ps[0].socket, 'start', {})).ok, true);
+    const { game } = room;
+    const members = structuredClone(room.members);
+    assert.deepEqual(await emit(ps[0].socket, 'leave', {}), { ok: false, error: 'cannot leave while playing' });
+    assert.deepEqual(room.members, members);
+    assert.equal(room.host, 0);
+    assert.equal(room.game, game);
+
+    while (room.phase === 'playing') room.act(room.game.turn, botAction(room.game, room.game.turn));
+    room.onChange(room);
+    const artist = ps[room.face.artists[0]];
+    const next = ps.find((p) => p !== artist);
+    await artist.waitFor((v) => v.room.phase === 'draw-face' && v.game.result);
+    assert.equal((await emit(artist.socket, 'leave', {})).ok, true);
+    assert.equal(room.phase, 'draw-face');
+    assert.equal(room.byToken(artist.token), undefined);
+
+    room.finishFace();
+    room.onChange(room);
+    const result = await next.waitFor((v) => v.room.phase === 'finished');
+    assert.ok(result.game.result);
+    assert.equal((await emit(next.socket, 'leave', {})).ok, true);
+    assert.equal(room.byToken(next.token), undefined);
+    ps.forEach((p) => p.socket.close());
   } finally { await server.close(); }
 });
 

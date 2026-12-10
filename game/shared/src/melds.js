@@ -57,8 +57,8 @@ export const candidateMelds = (cards) => {
 export const keepsEatMelds = (ids, eatMelds = []) => eatMelds.every((group) =>
   !group.some((id) => ids.includes(id)) || group.every((id) => ids.includes(id)));
 
-const eligibleMelds = (hand, lockedIn, eatMelds) => candidateMelds(hand).filter((meld) =>
-  lockedIn(meld) <= 1 && keepsEatMelds(meld.map((c) => c.id), eatMelds));
+export const eligibleMelds = (hand, locked = [], eatMelds = []) => candidateMelds(hand).filter((meld) =>
+  meld.filter((c) => locked.includes(c.id)).length <= 1 && keepsEatMelds(meld.map((c) => c.id), eatMelds));
 
 // Arrange a hand into disjoint melds leaving the fewest points (then the fewest cards) uncovered.
 // `locked` are ids of eaten cards: every one must end up in a meld, and no meld may hold two of them.
@@ -67,7 +67,7 @@ const eligibleMelds = (hand, lockedIn, eatMelds) => candidateMelds(hand).filter(
 export const findBestMelds = (hand, locked = [], eatMelds = []) => {
   const must = new Set(locked);
   const lockedIn = (meld) => meld.filter((c) => must.has(c.id)).length;
-  const candidates = eligibleMelds(hand, lockedIn, eatMelds);
+  const candidates = eligibleMelds(hand, locked, eatMelds);
   let best = null;
   let bestScore = null;
   const walk = (from, used, chosen, covered) => {
@@ -98,7 +98,7 @@ export const findWinMelds = (hand, locked = [], eatMelds = []) => {
   if (!hand.length) return null;
   const must = new Set(locked);
   const lockedIn = (meld) => meld.filter((c) => must.has(c.id)).length;
-  const candidates = eligibleMelds(hand, lockedIn, eatMelds);
+  const candidates = eligibleMelds(hand, locked, eatMelds);
   let best = null;
   let bestPoints = Infinity;
   const walk = (from, used, chosen, covered) => {

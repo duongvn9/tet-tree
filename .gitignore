@@ -6,3 +6,6 @@ node_modules
 
 # Source PNGs for public/scenes (large, regenerate webp from here)
 /art
+
+# Card game build (game/tools/build-site.mjs), made on Vercel at build time
+/public/game

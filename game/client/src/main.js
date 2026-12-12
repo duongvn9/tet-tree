@@ -4,6 +4,7 @@ import { createFaceView } from './face-view.js';
 import { createEmoteView } from './emote-view.js';
 import { mountRotatePrompt } from './mobile.js';
 import { connectRoom, createRoom, roomInfo, savedName, savedToken } from './net.js';
+import { appPath, at, BASE } from './paths.js';
 import { loadCardArt } from './card-art.js';
 import { esc, faceHtml, scoreCards, spoken } from './card-view.js';
 import { createPokerView, pokerError } from './poker-view.js';
@@ -47,10 +48,14 @@ function homePage() {
     button.onclick = async () => {
       choices.forEach((choice) => { choice.disabled = true; });
       error.textContent = '';
+      // Máy chủ miễn phí ngủ khi vắng người; lần gọi đầu có thể chờ tới một phút.
+      const waking = setTimeout(() => { error.textContent = 'Đang đánh thức máy chủ, lần đầu có thể mất tới 1 phút…'; }, 3000);
       try {
         const { link } = await createRoom(button.dataset.game);
+        clearTimeout(waking);
         if (button.isConnected) navigate(link);
       } catch (err) {
+        clearTimeout(waking);
         error.textContent = err.message === 'poker unavailable' ? 'Máy chủ này chưa hỗ trợ Poker.'
           : 'Chưa tạo được phòng. Bạn thử lại nhé.';
         choices.forEach((choice) => { choice.disabled = false; });
@@ -227,7 +232,7 @@ function roomPage(roomId) {
           <label for="name">Tên của bạn</label>
           <input id="name" maxlength="20" autocomplete="nickname" required value="${esc(savedName())}" />
           <p class="error" id="jerr" role="alert">${esc(local.joinError)}</p>
-          <div class="row"><button class="btn">Vào phòng</button><a href="/" data-link class="muted">Về trang chủ</a></div>
+          <div class="row"><button class="btn">Vào phòng</button><a href="${BASE}" data-link class="muted">Về trang chủ</a></div>
         </form>
       </div></main>`;
     app.querySelector('#join').onsubmit = async (e) => {
@@ -243,7 +248,7 @@ function roomPage(roomId) {
 
   function renderLobby(ui) {
     const { room, you } = state;
-    const link = `${location.origin}/room/${room.id}`;
+    const link = `${location.origin}${at(`/room/${room.id}`)}`;
     const seats = [0, 1, 2, 3].map((seat) => {
       const m = room.members.find((x) => x.seat === seat);
       if (!m) return `<li class="empty">Ghế ${seat + 1}: còn trống</li>`;
@@ -669,14 +674,14 @@ function roomPage(roomId) {
 let cleanup = null;
 function route() {
   cleanup?.(); cleanup = null;
-  const m = /^\/room\/([a-z0-9]{1,12})\/?$/i.exec(location.pathname);
+  const m = /^\/room\/([a-z0-9]{1,12})\/?$/i.exec(appPath(location.pathname));
   if (m) cleanup = roomPage(m[1].toLowerCase());
   else homePage();
 }
-function navigate(path) { history.pushState(null, '', path); route(); }
+function navigate(path) { history.pushState(null, '', at(path)); route(); } // path viết như ở gốc: '/', '/room/abc'
 document.addEventListener('click', (e) => {
   const a = e.target.closest('a[data-link]');
-  if (a) { e.preventDefault(); navigate(a.getAttribute('href')); }
+  if (a) { e.preventDefault(); navigate(appPath(a.getAttribute('href'))); }
 });
 window.addEventListener('popstate', route);
 route();

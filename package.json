@@ -4,7 +4,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "vercel-build": "node scripts/init-db.mjs && next build",
+    "vercel-build": "node scripts/init-db.mjs && node game/tools/build-site.mjs && next build",
+    "build:game": "node game/tools/build-site.mjs",
     "start": "next start",
     "db:init": "node --env-file=.env.local scripts/init-db.mjs",
     "test": "node --test \"scripts/*.test.mjs\""

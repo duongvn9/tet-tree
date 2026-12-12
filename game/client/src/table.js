@@ -6,6 +6,7 @@ import { Application, Assets, Container, Graphics, Sprite, Text } from 'pixi.js'
 import { characterForSeat, transientsFromEvents } from './animation.js';
 import { cardImageUrl, loadCardArt } from './card-art.js';
 import { CharacterView } from './characters.js';
+import { at } from './paths.js';
 import { phoneLandscape } from './mobile.js';
 import { characterState, isRedCard, POSITIONS, rankLabel, relativePosition, SUIT_SYMBOL } from './ui-state.js';
 
@@ -26,10 +27,10 @@ const art = { back: null, felt: null, faces: new Map() }; // texture ảnh; null
 
 async function loadArt() {
   const load = (url) => Assets.load(url).catch(() => null);
-  [art.back, art.felt] = await Promise.all([load('/sprites/ui/cardback.webp'), load('/sprites/ui/felt.webp')]);
+  [art.back, art.felt] = await Promise.all([load(at('/sprites/ui/cardback.webp')), load(at('/sprites/ui/felt.webp'))]);
   const faces = await loadCardArt();
   await Promise.all([...faces].map(async (key) => {
-    const tex = await load(`/sprites/cards/${key}.webp`);
+    const tex = await load(at(`/sprites/cards/${key}.webp`));
     if (tex) art.faces.set(key, tex);
   }));
 }

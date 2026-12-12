@@ -1,7 +1,7 @@
 {
   "name": "Chơi bài Tết",
   "short_name": "Chơi bài Tết",
-  "start_url": "/",
+  "start_url": "./",
   "display": "fullscreen",
   "orientation": "landscape",
   "background_color": "#6e0b10",

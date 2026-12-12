@@ -27,6 +27,7 @@ export function createServer({ port = 0, botDelayMs = 900, faceMs, pokerTurnMs, 
     const url = new URL(req.url, 'http://localhost');
     if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Origin': clientOrigin === true ? '*' : clientOrigin, 'Access-Control-Allow-Methods': 'GET,POST' }); res.end(); return; }
     if (req.method === 'GET' && url.pathname === '/healthz') return json(res, 200, { ok: true, rooms: rooms.size });
+    if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { ok: true }); // health check của Render
     if (req.method === 'POST' && url.pathname === '/api/rooms') {
       const gameType = url.searchParams.get('gameType') ?? 'phom';
       if (gameType !== 'phom' && gameType !== 'poker') return json(res, 400, { error: 'unknown game type' });

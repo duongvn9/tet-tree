@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { asset } from '../../lib/asset';
 
-// Address of the card games (game/client). Without NEXT_PUBLIC_GAME_URL the pet only shows on `next dev`, pointing at Vite.
+// Address of the card games (game/client). next.config.mjs sets it to /game when the game is built into public/game
+// (GAME_SERVER_URL set). Without it the pet only shows on `next dev`, pointing at Vite.
 const GAME_URL = process.env.NEXT_PUBLIC_GAME_URL || (process.env.NODE_ENV === 'development' ? 'http://localhost:5173' : '');
 const SPOT = 'chibi-spot'; // where the visitor last left the pet, as fractions of the window
 const W = 84; // px; the frames are 263x320

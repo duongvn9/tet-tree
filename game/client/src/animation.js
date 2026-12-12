@@ -1,6 +1,7 @@
 // Hoạt ảnh nhân vật, phần thuần (không đụng PixiJS) để test được.
 // Sprite sheet do tools/process-sprites.mjs sinh: assets/processed/<nhan-vat>/<trang-thai>.webp + .json,
 // 4 frame xếp ngang, mỗi ô `cell` = [w, h], chân nằm trên hàng `baseline`.
+import { at } from './paths.js';
 
 export const CHARACTERS = ['ao-dai', 'ong-dia', 'khan-dong', 'ba-noi'];
 export const STATES = ['idle', 'hold', 'draw', 'discard', 'kneel', 'laugh'];
@@ -9,7 +10,7 @@ export const STATES = ['idle', 'hold', 'draw', 'discard', 'kneel', 'laugh'];
 export const characterForSeat = (seat) => CHARACTERS[((seat % CHARACTERS.length) + CHARACTERS.length) % CHARACTERS.length];
 
 // Đường dẫn phục vụ bởi plugin trong vite.config.js (dev) và được chép vào dist/sprites khi build.
-export const spriteUrl = (character, state, ext = 'json') => `/sprites/${character}/${state}.${ext}`;
+export const spriteUrl = (character, state, ext = 'json') => at(`/sprites/${character}/${state}.${ext}`);
 
 // loop: lặp mãi; không loop: chạy một lần rồi trở về trạng thái nền.
 export const ANIMATIONS = {

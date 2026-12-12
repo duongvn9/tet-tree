@@ -30,6 +30,15 @@ const player = async (base, roomId, name, token) => {
   return p;
 };
 
+test('health check answers 200 for the host', async () => {
+  const { server, base } = await startServer();
+  try {
+    const res = await fetch(`${base}/api/health`);
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { ok: true });
+  } finally { await server.close(); }
+});
+
 test('rooms: create, inspect, join, reject a fifth player', async () => {
   const { server, base, post } = await startServer();
   try {

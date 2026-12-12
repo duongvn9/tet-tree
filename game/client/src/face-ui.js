@@ -2,13 +2,14 @@
 // Luật (màu, cỡ bút, giới hạn) lấy từ game/shared/src/face.js, server kiểm tra lại mọi nét.
 import { FACE_COLORS, FACE_LIMITS, FACE_SIZE, FACE_WIDTHS } from '@tet/phom-shared';
 import { characterForSeat } from './animation.js';
+import { at } from './paths.js';
 
 export { FACE_COLORS, FACE_WIDTHS };
 export const COLOR_NAMES = ['Đen', 'Đỏ', 'Xanh dương', 'Xanh lá', 'Vàng', 'Trắng'];
 export const WIDTH_NAMES = ['Nhỏ', 'Vừa', 'To', 'Rất to'];
 
 // Ảnh mặt (PROMPTS.md mục A3) sau khi chạy tools/process-sprites.mjs.
-export const faceImageUrl = (seat) => `/sprites/${characterForSeat(seat)}/face.webp`;
+export const faceImageUrl = (seat) => at(`/sprites/${characterForSeat(seat)}/face.webp`);
 export const faceRawName = (seat) => `assets/raw/${characterForSeat(seat)}_face.png`;
 
 // Vị trí con trỏ trên canvas -> tọa độ chuẩn 0..1000 (số nguyên, nằm trong khung).

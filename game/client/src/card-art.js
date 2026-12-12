@@ -1,4 +1,4 @@
-// Ảnh mặt lá bài (game/tools/cut-cards.mjs -> assets/processed/cards/<số><chất>.png, phục vụ ở /sprites/cards/).
+// Ảnh mặt lá bài (game/tools/cut-cards.mjs -> assets/processed/cards/<số><chất>.webp, phục vụ ở /sprites/cards/).
 // manifest.json liệt kê các lá đã có; lá nào chưa có ảnh thì giao diện tự vẽ lá bằng code.
 let have = new Set();
 let ready = null;
@@ -13,4 +13,4 @@ export function loadCardArt() {
   return ready;
 }
 
-export const cardImageUrl = (card) => (card && have.has(cardKey(card)) ? `/sprites/cards/${cardKey(card)}.png` : null);
+export const cardImageUrl = (card) => (card && have.has(cardKey(card)) ? `/sprites/cards/${cardKey(card)}.webp` : null);

@@ -16,7 +16,7 @@ export function loadSheet(character, state) {
         if (!res.ok) return null;
         const meta = parseSpriteMeta(await res.json());
         if (!meta) { console.warn(`Sprite ${key}: JSON không hợp lệ, dùng placeholder`); return null; }
-        const base = await Assets.load(spriteUrl(character, state, 'png'));
+        const base = await Assets.load(spriteUrl(character, state, 'webp'));
         const textures = meta.frames.map((f) => new Texture({ source: base.source, frame: new Rectangle(f.x, f.y, f.w, f.h) }));
         return { textures, meta };
       } catch (e) {

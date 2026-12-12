@@ -11,7 +11,7 @@ test('mã nhân vật và trạng thái khớp PROMPTS.md / tools/process-sprite
   assert.deepEqual(Object.keys(ANIMATIONS).sort(), [...STATES].sort());
   assert.deepEqual([0, 1, 2, 3].map(characterForSeat), CHARACTERS);
   assert.equal(spriteUrl('ao-dai', 'kneel'), '/sprites/ao-dai/kneel.json');
-  assert.equal(spriteUrl('ao-dai', 'kneel', 'png'), '/sprites/ao-dai/kneel.png');
+  assert.equal(spriteUrl('ao-dai', 'kneel', 'webp'), '/sprites/ao-dai/kneel.webp');
 });
 
 test('đọc JSON do process-sprites sinh ra', () => {

@@ -1,5 +1,5 @@
 // Hoạt ảnh nhân vật, phần thuần (không đụng PixiJS) để test được.
-// Sprite sheet do tools/process-sprites.mjs sinh: assets/processed/<nhan-vat>/<trang-thai>.png + .json,
+// Sprite sheet do tools/process-sprites.mjs sinh: assets/processed/<nhan-vat>/<trang-thai>.webp + .json,
 // 4 frame xếp ngang, mỗi ô `cell` = [w, h], chân nằm trên hàng `baseline`.
 
 export const CHARACTERS = ['ao-dai', 'ong-dia', 'khan-dong', 'ba-noi'];

@@ -15,7 +15,7 @@ const face = { loser: 3, artists: [0, 1, 2], over: false, remainingMs: 9000, str
 test('mỗi màu và cỡ bút có tên đọc được', () => {
   assert.equal(COLOR_NAMES.length, FACE_COLORS.length);
   assert.equal(WIDTH_NAMES.length, FACE_WIDTHS.length);
-  assert.equal(faceImageUrl(3), '/sprites/ba-noi/face.png');
+  assert.equal(faceImageUrl(3), '/sprites/ba-noi/face.webp');
   assert.equal(faceRawName(0), 'assets/raw/ao-dai_face.png');
 });
 

@@ -8,7 +8,7 @@ export const COLOR_NAMES = ['Đen', 'Đỏ', 'Xanh dương', 'Xanh lá', 'Vàng'
 export const WIDTH_NAMES = ['Nhỏ', 'Vừa', 'To', 'Rất to'];
 
 // Ảnh mặt (PROMPTS.md mục A3) sau khi chạy tools/process-sprites.mjs.
-export const faceImageUrl = (seat) => `/sprites/${characterForSeat(seat)}/face.png`;
+export const faceImageUrl = (seat) => `/sprites/${characterForSeat(seat)}/face.webp`;
 export const faceRawName = (seat) => `assets/raw/${characterForSeat(seat)}_face.png`;
 
 // Vị trí con trỏ trên canvas -> tọa độ chuẩn 0..1000 (số nguyên, nằm trong khung).

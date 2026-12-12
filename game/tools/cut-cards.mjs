@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 52 card faces from ChatGPT (see game/PROMPTS-cards.md): art/cards/cards_<suit>_<1|2>.png, each a grid of cards on #00FF00
-// → game/assets/processed/cards/<rank><suit>.png (rank 1..13, suit s|c|d|h), 5:7, transparent corners, plus manifest.json
+// → game/assets/processed/cards/<rank><suit>.webp (rank 1..13, suit s|c|d|h), 5:7, transparent corners, plus manifest.json
 // listing the cards that exist, so the client knows which faces to load and draws the rest itself.
 // Raw files are never changed. Run from the repo root: node game/tools/cut-cards.mjs
 import fs from 'node:fs';
@@ -93,13 +93,13 @@ async function main() {
       const sizes = cards.map((c) => c.box.w / c.box.h);
       for (const [i, card] of cards.entries()) {
         const id = `${ranks[i]}${suit}`;
-        fs.writeFileSync(path.join(outDir, `${id}.png`), card.png);
+        await sharp(card.png).webp({ quality: 90, alphaQuality: 100, effort: 6 }).toFile(path.join(outDir, `${id}.webp`));
         if (Math.abs(sizes[i] - 5 / 7) > 0.15) { console.log(`WARN ${file} card ${i + 1} (${id}): shape ${sizes[i].toFixed(2)}, expected 0.71`); problems += 1; }
       }
       console.log(`OK ${file} -> ${cards.map((_, i) => `${ranks[i]}${suit}`).join(' ')}`);
     }
   }
-  const have = fs.readdirSync(outDir).filter((f) => /^\d+[scdh]\.png$/.test(f)).map((f) => f.replace('.png', '')).sort();
+  const have = fs.readdirSync(outDir).filter((f) => /^\d+[scdh]\.webp$/.test(f)).map((f) => f.replace('.webp', '')).sort();
   fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify({ cards: have }, null, 2));
   console.log(`${have.length}/52 card faces ready.${problems ? ` ${problems} problem(s): look at them before using.` : ''}`);
   if (problems) process.exitCode = 1;

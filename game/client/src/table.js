@@ -26,10 +26,10 @@ const art = { back: null, felt: null, faces: new Map() }; // texture ảnh; null
 
 async function loadArt() {
   const load = (url) => Assets.load(url).catch(() => null);
-  [art.back, art.felt] = await Promise.all([load('/sprites/ui/cardback.png'), load('/sprites/ui/felt.png')]);
+  [art.back, art.felt] = await Promise.all([load('/sprites/ui/cardback.webp'), load('/sprites/ui/felt.webp')]);
   const faces = await loadCardArt();
   await Promise.all([...faces].map(async (key) => {
-    const tex = await load(`/sprites/cards/${key}.png`);
+    const tex = await load(`/sprites/cards/${key}.webp`);
     if (tex) art.faces.set(key, tex);
   }));
 }
@@ -42,7 +42,7 @@ export function drawCard(card, w, h, { glow = null } = {}) {
   const c = new Container();
   const r = Math.max(3, w * 0.09);
   const url = cardImageUrl(card);
-  const tex = url && art.faces.get(url.split('/').pop().replace('.png', ''));
+  const tex = url && art.faces.get(url.split('/').pop().replace('.webp', ''));
   if (tex) {
     const s = new Sprite(tex); s.setSize(w, h); c.addChild(s);
   } else {

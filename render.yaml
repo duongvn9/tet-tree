@@ -12,6 +12,11 @@ services:
     startCommand: npm start
     healthCheckPath: /api/health
     autoDeploy: true
+    # Luật bài ở game/shared nằm ngoài rootDir: không khai ở đây thì sửa luật sẽ không deploy lại server.
+    buildFilter:
+      paths:
+        - game/server/**
+        - game/shared/**
     envVars:
       - key: NODE_VERSION
         value: "22"

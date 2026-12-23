@@ -8,6 +8,7 @@ import { PHASE_DEVELOPMENT_SERVER } from 'next/constants.js';
 const dir = fileURLToPath(new URL('./public/', import.meta.url));
 const hash = createHash('sha1');
 for (const f of readdirSync(dir, { recursive: true }).sort()) {
+  if (/^game([\\/]|$)/.test(f)) continue; // the built card game: a change there must not make visitors fetch every picture again
   if (statSync(dir + f).isFile()) hash.update(f).update(readFileSync(dir + f));
 }
 const v = hash.digest('hex').slice(0, 10);
@@ -31,6 +32,10 @@ export default (phase) => ({
   async headers() {
     if (phase === PHASE_DEVELOPMENT_SERVER) return []; // files get swapped in place while working
     const forever = [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }];
-    return ['hangers', 'icons', 'music', 'pots', 'scenes', 'trees'].map((d) => ({ source: `/${d}/:path*`, headers: forever }));
+    return [
+      ...['chibi', 'game/assets', 'hangers', 'icons', 'music', 'pots', 'scenes', 'trees'].map((d) => ({ source: `/${d}/:path*`, headers: forever })),
+      // The game's pictures have no version in their address: kept a day, then refreshed behind the scenes.
+      { source: '/game/sprites/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' }] },
+    ];
   },
 });

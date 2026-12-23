@@ -1,0 +1,25 @@
+# Server phòng chơi bài (game/server, Socket.IO) trên Render, gói miễn phí.
+# Site cây Tết vẫn ở Vercel; trang game là file tĩnh ở /game của site đó, chỉ kết nối tới server này.
+# Gói miễn phí ngủ sau khoảng 15 phút không ai dùng; phòng nằm trong bộ nhớ nên mất khi máy ngủ hoặc deploy lại.
+services:
+  - type: web
+    name: tet-game
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: game/server
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    # Luật bài ở game/shared nằm ngoài rootDir: không khai ở đây thì sửa luật sẽ không deploy lại server.
+    buildFilter:
+      paths:
+        - game/server/**
+        - game/shared/**
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Địa chỉ site cây Tết, ví dụ https://ten-mien-cua-ban.vn (không có / ở cuối). Chỉ trang ở đó được kết nối.
+      - key: CLIENT_ORIGIN
+        sync: false

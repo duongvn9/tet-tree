@@ -32,8 +32,11 @@ export default function Three3D({ rot, build, onReady }) {
         }
       }));
     (async () => {
-      const THREE = await import('three');
-      const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js');
+      const [THREE, { RoomEnvironment }] = await Promise.all([
+        import('three'),
+        import('three/addons/environments/RoomEnvironment.js'),
+        import('three/addons/utils/BufferGeometryUtils.js'), // used by build (Blossom3D); fetched here so it doesn't queue behind the other two
+      ]);
       if (disposed) return;
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
       renderer.setPixelRatio(Math.min(devicePixelRatio, 2));

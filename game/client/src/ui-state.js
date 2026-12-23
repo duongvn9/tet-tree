@@ -37,6 +37,9 @@ export const canLeaveRoom = (room) => ['lobby', 'draw-face', 'finished'].include
 const ERRORS = [
   [/cannot leave while playing/, LEAVE_HINT],
   [/seat replaced/, 'Ghế của bạn đang mở ở tab khác. Bấm Vào phòng để chuyển ghế về tab này.'],
+  [/^kicked$/, 'Chủ phòng đã mời bạn ra khỏi phòng.'],
+  [/cannot remove players/, 'Chỉ kick được khi đang ở phòng chờ.'],
+  [/no such player/, 'Người này đã rời phòng.'],
   [/room not found/, 'Không tìm thấy phòng. Có thể phòng đã hết hạn.'],
   [/already started/, 'Ván đã bắt đầu, không vào thêm được.'],
   [/room is full/, 'Phòng đã đủ 4 người.'],

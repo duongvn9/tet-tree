@@ -6,11 +6,12 @@ import { Room, RoomError } from './room.js';
 
 const MAX_ROOMS = 500;
 const IDLE_MS = 30 * 60 * 1000;
-const ID_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789'; // no look-alike characters
 
+// Six digits, never starting with 0, so a code is easy to read out loud.
+// shortcut: only 900,000 codes, so a stranger could guess one; limit lookups per visitor if that ever happens.
 const newId = (rooms) => {
   for (;;) {
-    const id = Array.from({ length: 6 }, () => ID_CHARS[crypto.randomInt(ID_CHARS.length)]).join('');
+    const id = String(crypto.randomInt(100_000, 1_000_000));
     if (!rooms.has(id)) return id;
   }
 };
@@ -119,6 +120,14 @@ export function createServer({ port = 0, botDelayMs = 900, faceMs, pokerTurnMs, 
       socket.leave(previous.id);
       room = null; member = null; socket.data.seat = undefined;
       broadcast(previous);
+    })());
+    socket.on('kick', (msg, ack) => guard(ack, () => {
+      const kicked = requireRoom().kick(member.seat, msg?.seat);
+      const target = owner.get(kicked);
+      if (!target) return;
+      owner.delete(kicked);
+      target.leave(room.id);
+      target.emit('kicked');
     })());
     socket.on('disconnect', () => {
       clearInterval(meter);

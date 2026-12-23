@@ -61,6 +61,11 @@ export function connectRoom(roomId, { onState, onStatus, onJoinError, onFaceStro
     joined = false;
     onJoinError('seat replaced');
   });
+  socket.on('kicked', () => {
+    joined = false;
+    forgetToken(roomId); // tải lại trang cũng không tự vào lại
+    onJoinError('kicked');
+  });
   socket.on('face-stroke', onFaceStroke); // nét vẽ mặt, gửi riêng cho nhẹ
   socket.on('emote', onEmote);
 
@@ -68,6 +73,7 @@ export function connectRoom(roomId, { onState, onStatus, onJoinError, onFaceStro
     hasToken: () => Boolean(savedToken(roomId)),
     join: (newName) => { replaced = false; name = newName; localStorage.setItem('phom:name', newName); return join(); },
     start: (fillBots) => emit('start', { fillBots }),
+    kick: (seat) => emit('kick', { seat }),
     rematch: (handId) => emit('rematch', { handId }),
     act: (action) => emit('action', action),
     stroke: (stroke) => emit('stroke', stroke),

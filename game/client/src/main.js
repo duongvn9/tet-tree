@@ -4,7 +4,7 @@ import { createFaceView } from './face-view.js';
 import { createEmoteView } from './emote-view.js';
 import { mountRotatePrompt } from './mobile.js';
 import { connectRoom, createRoom, roomInfo, savedName, savedToken } from './net.js';
-import { appPath, at, BASE } from './paths.js';
+import { appPath, at, BASE, SITE } from './paths.js';
 import { loadCardArt } from './card-art.js';
 import { esc, faceHtml, scoreCards, spoken } from './card-view.js';
 import { createPokerView, pokerError } from './poker-view.js';
@@ -24,11 +24,41 @@ function toast(message) {
   toastTimer = setTimeout(() => { toastEl.textContent = ''; }, 3500);
 }
 
+// Báo lỗi ngay dưới ô nhập thay cho bong bóng của trình duyệt (các form đều có novalidate). '' là hết lỗi.
+function fieldError(input, message) {
+  document.getElementById(input.getAttribute('aria-describedby')).textContent = message;
+  input.setAttribute('aria-invalid', String(Boolean(message)));
+  if (message) input.focus();
+}
+
+// Hộp hỏi lại thay cho confirm() của trình duyệt. Esc, bấm ra ngoài hay "Huỷ" đều là không.
+function ask(title, detail, yes) {
+  const box = document.createElement('dialog');
+  box.className = 'box ask';
+  box.setAttribute('aria-labelledby', 'ask-title');
+  box.setAttribute('aria-describedby', 'ask-detail');
+  box.innerHTML = `
+    <form method="dialog">
+      <h1 id="ask-title">${esc(title)}</h1>
+      <p id="ask-detail">${esc(detail)}</p>
+      <div class="row"><button class="btn" value="yes">${esc(yes)}</button><button class="btn ghost" value="">Huỷ</button></div>
+    </form>`;
+  document.body.append(box);
+  box.showModal();
+  return new Promise((resolve) => {
+    box.onclick = (e) => { if (e.target === box) box.close(); };
+    box.onclose = () => { box.remove(); resolve(box.returnValue === 'yes'); };
+  });
+}
+
+// Nút về trang cây, cùng mũi tên với app/components/Arrow.js.
+const siteLink = `<a href="${SITE}" class="site-link"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M10.5303 5.46967C10.8232 5.76256 10.8232 6.23744 10.5303 6.53033L5.81066 11.25H20C20.4142 11.25 20.75 11.5858 20.75 12C20.75 12.4142 20.4142 12.75 20 12.75H5.81066L10.5303 17.4697C10.8232 17.7626 10.8232 18.2374 10.5303 18.5303C10.2374 18.8232 9.76256 18.8232 9.46967 18.5303L3.46967 12.5303C3.17678 12.2374 3.17678 11.7626 3.46967 11.4697L9.46967 5.46967C9.76256 5.17678 10.2374 5.17678 10.5303 5.46967Z" /></svg>Trang chủ</a>`;
+
 // ---------- Trang chủ ----------
 function homePage() {
   document.title = 'Chơi bài Tết';
   app.innerHTML = `
-    <main class="page"><div class="box game-chooser">
+    <main class="page">${siteLink}<div class="box game-chooser">
       <h1>Chơi bài Tết</h1>
       <p>Chọn trò để tạo phòng rồi gửi link cho bạn bè.</p>
       <div class="game-options" role="group" aria-label="Chọn trò để tạo phòng">
@@ -36,10 +66,11 @@ function homePage() {
         <button class="btn ghost" data-game="poker" type="button">Poker <small>Texas Hold’em · 2–4 ghế</small></button>
       </div>
       <p class="error" id="err" role="alert"></p>
-      <form id="go">
+      <form id="go" novalidate>
         <label for="code">Hoặc nhập mã phòng</label>
-        <div class="row"><input id="code" autocomplete="off" maxlength="12" placeholder="vd. k7m2pq" />
+        <div class="row"><input id="code" autocomplete="off" inputmode="numeric" required pattern="\\s*\\d{3}\\s?\\d{3}\\s*" maxlength="12" placeholder="vd. 482 915" aria-describedby="code-err" />
         <button class="btn gold">Vào</button></div>
+        <p class="error" id="code-err" role="alert"></p>
       </form>
     </div></main>`;
   const choices = [...app.querySelectorAll('[data-game]')];
@@ -62,10 +93,12 @@ function homePage() {
       }
     };
   }
+  const code = app.querySelector('#code');
+  code.oninput = () => fieldError(code, '');
   app.querySelector('#go').onsubmit = (e) => {
     e.preventDefault();
-    const code = app.querySelector('#code').value.trim().toLowerCase();
-    if (code) navigate(`/room/${encodeURIComponent(code)}`);
+    if (code.validity.valid) navigate(`/room/${code.value.replace(/\D/g, '')}`);
+    else fieldError(code, code.value.trim() ? 'Mã phòng gồm 6 chữ số, bạn xem lại nhé.' : 'Bạn chưa nhập mã phòng.');
   };
 }
 
@@ -73,7 +106,8 @@ function homePage() {
 function roomPage(roomId) {
   let gameType;
   const roomName = () => gameType === 'poker' ? 'Poker' : gameType === 'phom' ? 'Phỏm' : '';
-  const roomTitle = () => `Phòng ${roomId}${roomName() ? ` · ${roomName()}` : ''}`;
+  const roomCode = roomId.replace(/^(\d{3})(\d{3})$/, '$1 $2'); // 482915 -> 482 915 cho dễ đọc
+  const roomTitle = () => `Phòng ${roomCode}${roomName() ? ` · ${roomName()}` : ''}`;
   document.title = roomTitle();
   const AUTO_SHOW = 'phom-auto-show';
   const local = {
@@ -90,6 +124,7 @@ function roomPage(roomId) {
   let stopRotatePrompt;
   let handObserver;
   let drawPreview = null;
+  let handKey = null; // bài trên tay đang hiện; chỉ dựng lại khi đổi, để lá đang rê chuột không bị giật
   let clockEnd = 0;
   let clockTimer;
   let disposed = false;
@@ -185,6 +220,7 @@ function roomPage(roomId) {
     stopRotatePrompt?.(); stopRotatePrompt = null;
     handObserver?.disconnect(); handObserver = null;
     table?.destroy(); table = null; tablePromise = null;
+    handKey = null;
     poker?.destroy(); poker = null;
     faceView?.destroy(); faceView = null;
   }
@@ -217,7 +253,7 @@ function roomPage(roomId) {
 
   function renderJoin() {
     if (net.hasToken() && !local.joinError) {
-      app.innerHTML = `<main class="page"><div class="box"><p>Đang vào lại phòng <b>${esc(roomId)}</b>…</p></div></main>`;
+      app.innerHTML = `<main class="page"><div class="box"><p>Đang vào lại phòng <b>${esc(roomCode)}</b>…</p></div></main>`;
       return;
     }
     if (app.querySelector('#join')) {
@@ -226,27 +262,31 @@ function roomPage(roomId) {
       return;
     }
     app.innerHTML = `
-      <main class="page"><div class="box">
+      <main class="page">${siteLink}<div class="box">
         <h1 id="join-title">${esc(roomTitle())}</h1>
-        <form id="join">
+        <form id="join" novalidate>
           <label for="name">Tên của bạn</label>
-          <input id="name" maxlength="20" autocomplete="nickname" required value="${esc(savedName())}" />
+          <input id="name" maxlength="20" autocomplete="nickname" required value="${esc(savedName())}" aria-describedby="jerr" />
           <p class="error" id="jerr" role="alert">${esc(local.joinError)}</p>
-          <div class="row"><button class="btn">Vào phòng</button><a href="${BASE}" data-link class="muted">Về trang chủ</a></div>
+          <div class="row"><button class="btn">Vào phòng</button><a href="${BASE}" data-link class="btn ghost">Chọn trò khác</a></div>
         </form>
       </div></main>`;
+    const nameInput = app.querySelector('#name');
+    nameInput.oninput = () => {
+      if (nameInput.getAttribute('aria-invalid') === 'true') fieldError(nameInput, local.joinError = '');
+    };
     app.querySelector('#join').onsubmit = async (e) => {
       e.preventDefault();
-      const name = app.querySelector('#name').value.trim();
+      const name = nameInput.value.trim();
+      fieldError(nameInput, local.joinError = name ? '' : 'Bạn chưa nhập tên.');
       if (!name) return;
-      local.joinError = '';
       const button = e.target.querySelector('button');
       button.disabled = true;
       const ack = await net.join(name);
       button.disabled = false;
       if (!ack.ok) { local.joinError = translateError(ack.error); render(); }
     };
-    app.querySelector('#name').focus();
+    nameInput.focus();
   }
 
   function renderLobby(ui) {
@@ -257,7 +297,8 @@ function roomPage(roomId) {
       if (!m) return `<li class="empty">Ghế ${seat + 1}: còn trống</li>`;
       const tags = [m.seat === room.host ? 'chủ phòng' : '', m.seat === you ? 'bạn' : '',
         m.connected ? '' : 'mất kết nối'].filter(Boolean).join(', ');
-      return `<li data-emote-seat="${seat}"><span>${esc(m.name)}</span><span class="muted">${tags}</span></li>`;
+      return `<li data-emote-seat="${seat}"><span>${esc(m.name)}</span><span class="muted">${tags}</span>${ui.isHost && seat !== you
+        ? `<button class="btn ghost small kick" type="button" data-kick="${seat}" aria-label="Kick ${esc(m.name)} khỏi phòng">Kick</button>` : ''}</li>`;
     }).join('');
     app.innerHTML = `
       <main class="page"><div class="box">
@@ -282,6 +323,14 @@ function roomPage(roomId) {
     };
     app.querySelector('#start')?.addEventListener('click', () => send(net.start(false)));
     app.querySelector('#bots')?.addEventListener('click', () => send(net.start(true)));
+    app.querySelectorAll('[data-kick]').forEach((button) => {
+      const m = room.members.find((x) => x.seat === Number(button.dataset.kick));
+      button.onclick = async () => {
+        if (m.connected && !await ask(`Kick ${m.name}?`, 'Người này đang ở trong phòng và sẽ bị đưa ra ngoài.', 'Kick')) return;
+        // Trong lúc hỏi, ghế có thể đã đổi sang người khác.
+        if (state?.room.members.find((x) => x.seat === m.seat)?.name === m.name) send(net.kick(m.seat));
+      };
+    });
     app.querySelector('#leave').onclick = leave;
     emotes.mount(app.querySelector('[data-emote-mount]'), null, app.querySelector('.seats'));
   }
@@ -289,11 +338,12 @@ function roomPage(roomId) {
   const netLabel = () => ({ online: 'Đã kết nối', connecting: 'Đang kết nối…', reconnecting: 'Mất kết nối, đang thử lại…', offline: 'Mất kết nối' })[local.net];
 
   async function leave() {
-    if (state?.room.phase === 'playing') {
-      toast(LEAVE_HINT);
-      return;
-    }
-    if (leaveDisabled() || !confirm('Rời phòng và bỏ ghế của bạn?')) return;
+    const blocked = () => {
+      if (state?.room.phase === 'playing') toast(LEAVE_HINT);
+      return disposed || leaveDisabled();
+    };
+    // Hỏi xong phải xem lại: ván có thể đã bắt đầu trong lúc hộp hỏi đang mở.
+    if (blocked() || !await ask('Rời phòng?', 'Bạn sẽ mất ghế đang ngồi.', 'Rời phòng') || blocked()) return;
     leavePending = true;
     render();
     try {
@@ -323,11 +373,12 @@ function roomPage(roomId) {
         <div class="dock">
           <div class="actions" id="actions">
             <div class="turn-actions" id="turn-actions"></div>
-            <select class="btn ghost small hand-sort" id="hand-sort" aria-label="Cách xếp bài trên tay">
-              <option value="meld">Xếp theo bộ</option>
-              <option value="suit">Xếp theo chất</option>
-              <option value="rank">Xếp theo số</option>
-            </select>
+            <div class="hand-sort" id="hand-sort" role="radiogroup" aria-label="Xếp bài trên tay theo">
+              <span aria-hidden="true">Xếp</span>
+              <label><input type="radio" name="hand-sort" value="meld" /><span>Bộ</span></label>
+              <label><input type="radio" name="hand-sort" value="suit" /><span>Chất</span></label>
+              <label><input type="radio" name="hand-sort" value="rank" /><span>Số</span></label>
+            </div>
           </div>
           <div class="hand" id="hand" role="group" aria-label="Bài trên tay"></div>
         </div>
@@ -472,25 +523,30 @@ function roomPage(roomId) {
     const handEl = app.querySelector('#hand');
     const groupOf = (id) => local.pending.findIndex((m) => m.includes(id));
     const eatMeldIds = new Set(ui.eatMelds.flat());
-    handEl.innerHTML = hand.map((c) => {
+    const handMarkup = hand.map((c) => {
       const g = groupOf(c.id);
       const eaten = ui.eatenIds.includes(c.id);
       const locked = ui.discardLockedIds.includes(c.id);
       const supporting = eatMeldIds.has(c.id) || locked;
       const tag = g >= 0 ? `P${g + 1}` : eaten ? 'Ăn' : supporting ? 'Giữ' : '';
       const label = `${spoken(c)}${eaten ? ', lá đã ăn' : supporting ? ', lá giữ phỏm' : ''}${g >= 0 ? `, phỏm ${g + 1}` : ''}`;
-      const drawing = drawPreview?.dataset.drawn === c.id;
-      return `<button class="card ${isRedCard(c) ? 'red' : ''} ${g >= 0 ? 'grouped' : ''} ${eaten ? 'eaten' : ''}${drawing ? ' draw-slot' : ''}" data-card="${esc(c.id)}" data-key="card-${esc(c.id)}"
+      return `<button class="card ${isRedCard(c) ? 'red' : ''} ${g >= 0 ? 'grouped' : ''} ${eaten ? 'eaten' : ''}" data-card="${esc(c.id)}" data-key="card-${esc(c.id)}"
         aria-pressed="${!locked && local.selected.includes(c.id)}" aria-label="${esc(label)}" ${locked ? 'disabled' : ''}>
         ${faceHtml(c)}
         ${tag ? `<span class="tag">${tag}</span>` : ''}</button>`;
     }).join('');
+    if (handKey !== handMarkup) {
+      handKey = handMarkup;
+      handEl.innerHTML = handMarkup;
+    }
+    // Lá vừa bốc còn đang bay về tay thì chừa chỗ trống.
+    for (const el of handEl.children) el.classList.toggle('draw-slot', el.dataset.card === drawPreview?.dataset.drawn);
 
     const actions = actionButtons(ui, game);
     app.querySelector('#turn-actions').innerHTML = actions;
     const sort = app.querySelector('#hand-sort');
     sort.hidden = game.phase === 'finished';
-    if (sort.value !== local.sort) sort.value = local.sort;
+    sort.querySelector(`[value="${local.sort}"]`).checked = true;
     app.querySelector('#actions').hidden = sort.hidden && !actions;
     fitHand();
     app.querySelector('#center-actions').innerHTML = centerButtons(ui);
@@ -676,6 +732,7 @@ function roomPage(roomId) {
 // ---------- Định tuyến ----------
 let cleanup = null;
 function route() {
+  document.querySelector('dialog')?.close();
   cleanup?.(); cleanup = null;
   const m = /^\/room\/([a-z0-9]{1,12})\/?$/i.exec(appPath(location.pathname));
   if (m) cleanup = roomPage(m[1].toLowerCase());

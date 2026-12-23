@@ -1,6 +1,8 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "dev", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "--", "-p", "3001"], "port": 3001 }
+    { "name": "dev", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "--", "-p", "3001"], "port": 3001 },
+    { "name": "game-server", "runtimeExecutable": "npm", "runtimeArgs": ["--prefix", "game/server", "start"], "port": 3002, "env": { "PORT": "3002" } },
+    { "name": "game", "runtimeExecutable": "npm", "runtimeArgs": ["--prefix", "game/client", "run", "dev"], "port": 5173, "env": { "PHOM_SERVER": "http://localhost:3002" } }
   ]
 }

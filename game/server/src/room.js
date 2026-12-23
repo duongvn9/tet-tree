@@ -114,6 +114,16 @@ export class Room {
     this.disconnect(seat);
   }
 
+  // The host removes someone from the lobby, connected or not. Returns the removed member.
+  kick(by, seat) {
+    if (by !== this.host) fail('only the host can remove players');
+    if (this.phase !== 'lobby') fail('cannot remove players now');
+    const member = this.bySeat(seat);
+    if (!member || seat === by) fail('no such player');
+    this.leave(seat);
+    return member;
+  }
+
   start(seat, { fillBots = false } = {}) {
     if (seat !== this.host) fail('only the host can start');
     if (this.phase === 'playing') fail('the game is already running');
@@ -279,7 +289,9 @@ export class Room {
   }
 
   // Hết ván: ba người không bét vẽ lên mặt người bét trong faceMs, rồi mới sang 'finished' (được chơi lại).
+  // faceMs = 0: tắt phần vẽ mặt, sang thẳng bảng điểm.
   startFace() {
+    if (!this.faceMs) { this.phase = 'finished'; return; }
     this.phase = 'draw-face';
     this.face = createFaceSession({ loser: this.game.result.loser, now: Date.now(), durationMs: this.faceMs });
     clearTimeout(this.faceTimer);

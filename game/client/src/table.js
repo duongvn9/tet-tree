@@ -14,7 +14,7 @@ const COLORS = {
   felt: 0x8e1219, rim: 0x5a2a12, rimLight: 0x8a4a22, gold: 0xe8b23a, cream: 0xfff6e0, paper: 0xfffaf0,
   ink: 0x2a1a12, red: 0xc0141c, back: 0xa3131a, eat: 0x37d67a, shade: 0x000000,
 };
-const FONT = 'system-ui, "Segoe UI", Roboto, sans-serif';
+const FONT = '"Plus Jakarta Sans", system-ui, "Segoe UI", sans-serif';
 const DISCARD_LIMIT = 4;
 const CARD_ASPECT = 1.4;
 const CARD_OVERLAP_STEP = 0.62;
@@ -27,7 +27,10 @@ const art = { back: null, felt: null, faces: new Map() }; // texture ảnh; null
 
 async function loadArt() {
   const load = (url) => Assets.load(url).catch(() => null);
+  // Chữ trên canvas không tự vẽ lại khi font về sau, nên chờ cả phần chữ thường (a) lẫn chữ Việt (ă).
+  const font = document.fonts.load('600 12px "Plus Jakarta Sans"', 'aă').catch(() => null);
   [art.back, art.felt] = await Promise.all([load(at('/sprites/ui/cardback.webp')), load(at('/sprites/ui/felt.webp'))]);
+  await font;
   const faces = await loadCardArt();
   await Promise.all([...faces].map(async (key) => {
     const tex = await load(at(`/sprites/cards/${key}.webp`));
@@ -35,7 +38,7 @@ async function loadArt() {
   }));
 }
 
-const text = (value, size, fill = COLORS.cream, weight = '700') =>
+const text = (value, size, fill = COLORS.cream, weight = '600') =>
   new Text({ text: value, style: { fontFamily: FONT, fontSize: size, fill, fontWeight: weight } });
 
 // Một lá ngửa. Có ảnh thì dùng ảnh, không thì vẽ: số và chất ở góc, chất lớn (hoặc chữ J Q K) ở giữa.
@@ -49,11 +52,11 @@ export function drawCard(card, w, h, { glow = null } = {}) {
   } else {
     c.addChild(new Graphics().roundRect(0, 0, w, h, r).fill(COLORS.paper).stroke({ width: 1, color: 0x8a7a66 }));
     const color = isRedCard(card) ? COLORS.red : COLORS.ink;
-    const rank = text(rankLabel(card.rank), Math.round(h * 0.24), color, '800');
+    const rank = text(rankLabel(card.rank), Math.round(h * 0.24), color, '700');
     rank.position.set(w * 0.08, h * 0.02);
     const small = text(SUIT_SYMBOL[card.suit], Math.round(h * 0.2), color, '400');
     small.position.set(w * 0.09, h * 0.24);
-    const face = card.rank > 10 ? text(rankLabel(card.rank), Math.round(h * 0.42), color, '800') : text(SUIT_SYMBOL[card.suit], Math.round(h * 0.42), color, '400');
+    const face = card.rank > 10 ? text(rankLabel(card.rank), Math.round(h * 0.42), color, '700') : text(SUIT_SYMBOL[card.suit], Math.round(h * 0.42), color, '400');
     face.anchor.set(0.5); face.position.set(w * 0.58, h * 0.64);
     c.addChild(rank, small, face);
   }
@@ -86,7 +89,7 @@ function cardRow(cards, w, h, glowAt = () => null) {
 function labeledRows(lines, lane, cardW) {
   const strip = new Container();
   const groups = lines.map((line, i) => {
-    const tag = line.label === lines[i - 1]?.label ? null : text(line.label, 10, COLORS.ink, '800');
+    const tag = line.label === lines[i - 1]?.label ? null : text(line.label, 10, COLORS.ink, '700');
     return { ...line, tag, labelWidth: tag ? tag.width + 8 : 0, factor: rowFactor(line.cards.length) };
   });
   const groupGap = 8;
@@ -152,7 +155,9 @@ function countBadge(n, size) {
   const c = new Container();
   const w = size * 0.36; const h = w * 1.4;
   c.addChild(drawCardBack(w, h));
-  const t = text(String(n), Math.round(w * 0.62), COLORS.cream, '800');
+  // Phủ đúng màu đỏ của ảnh lên hoa mai ở giữa để số không đè lên hoa.
+  if (art.back) c.addChild(new Graphics().rect(w * 0.22, h * 0.3, w * 0.56, h * 0.4).fill(0xc4010c));
+  const t = text(String(n), Math.round(w * 0.62), COLORS.cream, '700');
   t.anchor.set(0.5); t.position.set(w / 2, h / 2);
   t.style.stroke = { color: COLORS.ink, width: 3 };
   c.addChild(t);
@@ -189,7 +194,7 @@ export async function createTable(el, onLayout = () => {}) {
     return chars.get(seat);
   };
 
-  function renderSeat({ player, member, pos, place, size, isTurn, isMe, pose, showCount }) {
+  function renderSeat({ player, member, pos, place, size, isTurn, pose, showCount }) {
     const { ax, ay } = place;
     const opensLeft = pos === 'right';
     anchors.set(player.seat, {
@@ -206,7 +211,7 @@ export async function createTable(el, onLayout = () => {}) {
     ch.view.position.set(ax - size / 2, ay - size / 2);
     ch.setBase(pose);
     const flags = member?.isBot ? ' · bot' : member && !member.connected ? ' · mất mạng' : '';
-    const plate = nameplate(`${isMe ? 'Bạn' : member?.name ?? `Ghế ${player.seat + 1}`}${flags}`, size, isTurn);
+    const plate = nameplate(`${member?.name ?? `Ghế ${player.seat + 1}`}${flags}`, size, isTurn);
     plate.position.set(ax, ay + size / 2 + 2);
     top.addChild(plate);
     if (showCount) {
@@ -240,7 +245,7 @@ export async function createTable(el, onLayout = () => {}) {
       const isTurn = game.turn === player.seat;
       const pose = winners.has(player.seat) ? 'laugh' : isTurn ? 'hold' : 'idle';
       renderSeat({
-        player, pos, place, size, isTurn, pose, isMe: player.seat === you,
+        player, pos, place, size, isTurn, pose,
         member: room.members.find((member) => member.seat === player.seat),
         showCount: player.seat !== you && !player.folded && player.handCount > 0 && game.phase === 'play',
       });
@@ -444,7 +449,7 @@ export async function createTable(el, onLayout = () => {}) {
       const isTurn = game.phase === 'play' && game.turn === player.seat;
       const isMe = pos === 'bottom';
       renderSeat({
-        player, member, pos, place, size: A, isTurn, isMe, pose: characterState(game, player.seat),
+        player, member, pos, place, size: A, isTurn, pose: characterState(game, player.seat),
         showCount: !isMe && game.phase !== 'finished',
       });
 

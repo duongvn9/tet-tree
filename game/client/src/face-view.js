@@ -86,9 +86,9 @@ export function createFaceView(root, { sendStroke, onClose, onLeave, toast }) {
     else if (role) {
       ovalPath(ctx); ctx.fillStyle = '#f2c9a0'; ctx.fill();
       ctx.lineWidth = 3; ctx.strokeStyle = '#8a1a1f'; ctx.stroke();
-      ctx.fillStyle = '#8a1a1f'; ctx.textAlign = 'center'; ctx.font = '600 26px system-ui, sans-serif';
+      ctx.fillStyle = '#8a1a1f'; ctx.textAlign = 'center'; ctx.font = '600 26px "Plus Jakarta Sans", system-ui, sans-serif';
       ctx.fillText('PLACEHOLDER: chưa có ảnh mặt', PX / 2, PX - 44);
-      ctx.font = '22px system-ui, sans-serif';
+      ctx.font = '22px "Plus Jakarta Sans", system-ui, sans-serif';
       ctx.fillText(`cần đặt ${faceRawName(role.loser)}`, PX / 2, PX - 16);
     }
     lctx.globalCompositeOperation = 'source-over';

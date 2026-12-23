@@ -43,6 +43,7 @@ test('rooms: create, inspect, join, reject a fifth player', async () => {
   const { server, base, post } = await startServer();
   try {
     const { id, link } = await post('/api/rooms');
+    assert.match(id, /^[1-9]\d{5}$/);
     assert.equal(link, `/room/${id}`);
     assert.deepEqual(await (await fetch(`${base}/api/rooms/${id}`)).json(), { exists: true, phase: 'lobby', players: 0 });
     assert.equal((await fetch(`${base}/api/rooms/zzzzzz`)).status, 404);
@@ -75,6 +76,37 @@ for (const gameType of ['phom', 'poker']) {
       assert.equal(newcomer.seat, host.seat);
       assert.notEqual(newcomer.token, host.token);
       [guest, back, newcomer].forEach((p) => p.socket.close());
+    } finally { await server.close(); }
+  });
+}
+
+for (const gameType of ['phom', 'poker']) {
+  test(`${gameType}: the host can kick a player from the lobby, connected or not; nobody else can`, async () => {
+    const { server, base, post } = await startServer();
+    try {
+      const { id } = await post(`/api/rooms?gameType=${gameType}`);
+      const [host, gone, guest] = [await player(base, id, 'Host'), await player(base, id, 'Gone'), await player(base, id, 'Guest')];
+      assert.match((await emit(guest.socket, 'kick', { seat: gone.seat })).error, /only the host/);
+      assert.match((await emit(host.socket, 'kick', { seat: host.seat })).error, /no such player/);
+      assert.match((await emit(host.socket, 'kick', { seat: 3 })).error, /no such player/);
+
+      gone.socket.close();
+      await host.waitFor((v) => v.room.members.some((m) => m.seat === gone.seat && !m.connected));
+      assert.equal((await emit(host.socket, 'kick', { seat: gone.seat })).ok, true);
+      await host.waitFor((v) => v.room.members.length === 2);
+
+      const kicked = new Promise((resolve) => guest.socket.on('kicked', resolve));
+      assert.equal((await emit(host.socket, 'kick', { seat: guest.seat })).ok, true);
+      await kicked;
+      await host.waitFor((v) => v.room.members.length === 1);
+      assert.match((await emit(guest.socket, 'start', { fillBots: true })).error, /join a room first/);
+      const back = await emit(guest.socket, 'join', { roomId: id, name: 'Guest', token: guest.token });
+      assert.equal(back.ok, true, 'vào lại bằng link được, như người mới');
+      assert.notEqual(back.token, guest.token);
+
+      assert.equal((await emit(host.socket, 'start', { fillBots: true })).ok, true);
+      assert.match((await emit(host.socket, 'kick', { seat: back.seat })).error, /cannot remove players now/);
+      [host, guest].forEach((p) => p.socket.close());
     } finally { await server.close(); }
   });
 }

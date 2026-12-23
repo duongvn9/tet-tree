@@ -27,7 +27,7 @@ export default async function Home() {
         <p className="lead">Chọn cây mai hay cây đào của bạn, chia sẻ link và nhận lời chúc năm mới từ bạn bè dưới dạng món treo. Mở thư lúc giao thừa.</p>
         <div className="hero-preview">
           <Scene scene="spring">
-            <TreeArt style="mai" flat className="preview-tree">
+            <TreeArt style="mai" flat sizes="(max-width: 660px) 46vw, 284px" className="preview-tree">
               {SAMPLE.map(([e, top, left]) => (
                 <span key={e} className="orn static" style={{ top: `${top}%`, left: `${left}%` }}><Icon e={e} className="e" /></span>
               ))}

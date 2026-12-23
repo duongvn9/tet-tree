@@ -63,7 +63,7 @@ export default function WishWizard({ tree }) {
         {step === 2 && (
           <>
             <div className="orn-preview">
-              <TreeArt style={tree.style} flat className="mini">
+              <TreeArt style={tree.style} flat sizes="153px" className="mini">
                 <span className="orn static" style={{ top: '55%', left: '50%' }}><Icon e={ornament.emoji} className="e" /></span>
               </TreeArt>
               <Icon e={ornament.emoji} className="orn-big" />

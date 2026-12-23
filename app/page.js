@@ -4,6 +4,7 @@ import Scene from './components/Scene';
 import TreeArt from './components/TreeArt';
 import Icon from './components/Icon';
 import Arrow from './components/Arrow';
+import ChibiPet from './components/ChibiPet';
 import { getSession } from '../lib/session';
 
 // Sample ornaments [emoji, top %, left %] placed on the mai crown.
@@ -55,6 +56,7 @@ export default async function Home() {
       <footer className="credits">
         Icon: <a href="https://github.com/microsoft/fluentui-emoji">Microsoft Fluent Emoji</a> (MIT).
       </footer>
+      <ChibiPet />
     </div>
   );
 }

@@ -1,0 +1,7 @@
+{
+  "name": "@tet/phom-shared",
+  "private": true,
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": { "test": "node --test" }
+}

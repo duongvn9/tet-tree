@@ -1,0 +1,55 @@
+{
+  "source": "ong-dia_draw.png",
+  "width": 2172,
+  "height": 724,
+  "frames": 4,
+  "cell": [
+    512,
+    512
+  ],
+  "baseline": 496,
+  "scale": 1.019,
+  "report": [
+    {
+      "frame": 0,
+      "x": 0,
+      "y": 0,
+      "w": 512,
+      "h": 512,
+      "feetBefore": 573,
+      "scale": 1.019,
+      "warnings": []
+    },
+    {
+      "frame": 1,
+      "x": 512,
+      "y": 0,
+      "w": 512,
+      "h": 512,
+      "feetBefore": 573,
+      "scale": 1.019,
+      "warnings": []
+    },
+    {
+      "frame": 2,
+      "x": 1024,
+      "y": 0,
+      "w": 512,
+      "h": 512,
+      "feetBefore": 573,
+      "scale": 1.019,
+      "warnings": []
+    },
+    {
+      "frame": 3,
+      "x": 1536,
+      "y": 0,
+      "w": 512,
+      "h": 512,
+      "feetBefore": 573,
+      "scale": 1.019,
+      "warnings": []
+    }
+  ],
+  "greenFringePixels": 0
+}

@@ -1,9 +1,11 @@
 {
   "name": "Chơi bài Tết",
   "short_name": "Chơi bài Tết",
-  "start_url": "./",
+  "start_url": "../game",
+  "scope": "../",
   "display": "fullscreen",
   "orientation": "landscape",
   "background_color": "#6e0b10",
-  "theme_color": "#6e0b10"
+  "theme_color": "#6e0b10",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
 }

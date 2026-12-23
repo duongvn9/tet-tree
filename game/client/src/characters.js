@@ -49,8 +49,9 @@ export class CharacterView {
   setSize(size) {
     if (size === this.size) return;
     this.size = size;
-    this.frameBox.clear().roundRect(0, 0, size, size, 8).fill(0x3a0508).stroke({ width: 1, color: GOLD });
-    this.clip.clear().roundRect(0, 0, size, size, 8).fill(0xffffff);
+    // Bo 11 để song song với viền bên ngoài (table.js: cách ra 3, bo 14); viền chỉ vẽ ở đó.
+    this.frameBox.clear().roundRect(0, 0, size, size, 11).fill(0x3a0508);
+    this.clip.clear().roundRect(0, 0, size, size, 11).fill(0xffffff);
     this.shownState = null; // vẽ lại theo cỡ mới
   }
 

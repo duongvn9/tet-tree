@@ -2,7 +2,7 @@
 // bàn chơi vẽ bằng PixiJS (table.js). Mọi quyết định luật nằm ở server; ở đây chỉ gợi ý và gửi hành động.
 import { createFaceView } from './face-view.js';
 import { createEmoteView } from './emote-view.js';
-import { mountRotatePrompt } from './mobile.js';
+import { canFullscreen, fullButton, goFullscreen, mountRotatePrompt } from './mobile.js';
 import { connectRoom, createRoom, roomInfo, savedName, savedToken } from './net.js';
 import { appPath, at, BASE, SITE } from './paths.js';
 import { loadCardArt } from './card-art.js';
@@ -32,7 +32,7 @@ function fieldError(input, message) {
 }
 
 // Hộp hỏi lại thay cho confirm() của trình duyệt. Esc, bấm ra ngoài hay "Huỷ" đều là không.
-function ask(title, detail, yes) {
+function ask(title, detail, yes, no = 'Huỷ') {
   const box = document.createElement('dialog');
   box.className = 'box ask';
   box.setAttribute('aria-labelledby', 'ask-title');
@@ -41,7 +41,7 @@ function ask(title, detail, yes) {
     <form method="dialog">
       <h1 id="ask-title">${esc(title)}</h1>
       <p id="ask-detail">${esc(detail)}</p>
-      <div class="row"><button class="btn" value="yes">${esc(yes)}</button><button class="btn ghost" value="">Huỷ</button></div>
+      <div class="row"><button class="btn" value="yes">${esc(yes)}</button>${no ? `<button class="btn ghost" value="">${esc(no)}</button>` : ''}</div>
     </form>`;
   document.body.append(box);
   box.showModal();
@@ -51,6 +51,17 @@ function ask(title, detail, yes) {
   });
 }
 
+const FULL_HELP = `Trình duyệt này không cho trang web tự bật toàn màn hình. Trên iPhone, bạn làm một lần như sau:
+1. Bấm nút Chia sẻ của trình duyệt.
+2. Chọn "Thêm vào MH chính".
+3. Mở game từ biểu tượng hoa mai trên màn hình chính, rồi nhập mã phòng.`;
+document.documentElement.classList.toggle('no-full', !canFullscreen());
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('[data-full]')) return;
+  if (canFullscreen()) void goFullscreen();
+  else void ask('Chơi toàn màn hình', FULL_HELP, 'Đã hiểu', '');
+});
+
 // Nút về trang cây, cùng mũi tên với app/components/Arrow.js.
 const siteLink = `<a href="${SITE}" class="site-link"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M10.5303 5.46967C10.8232 5.76256 10.8232 6.23744 10.5303 6.53033L5.81066 11.25H20C20.4142 11.25 20.75 11.5858 20.75 12C20.75 12.4142 20.4142 12.75 20 12.75H5.81066L10.5303 17.4697C10.8232 17.7626 10.8232 18.2374 10.5303 18.5303C10.2374 18.8232 9.76256 18.8232 9.46967 18.5303L3.46967 12.5303C3.17678 12.2374 3.17678 11.7626 3.46967 11.4697L9.46967 5.46967C9.76256 5.17678 10.2374 5.17678 10.5303 5.46967Z" /></svg>Trang chủ</a>`;
 
@@ -58,7 +69,7 @@ const siteLink = `<a href="${SITE}" class="site-link"><svg viewBox="0 0 24 24" w
 function homePage() {
   document.title = 'Chơi bài Tết';
   app.innerHTML = `
-    <main class="page">${siteLink}<div class="box game-chooser">
+    <main class="page">${siteLink}${fullButton}<div class="box game-chooser">
       <h1>Chơi bài Tết</h1>
       <p>Chọn trò để tạo phòng rồi gửi link cho bạn bè.</p>
       <div class="game-options" role="group" aria-label="Chọn trò để tạo phòng">
@@ -262,7 +273,7 @@ function roomPage(roomId) {
       return;
     }
     app.innerHTML = `
-      <main class="page">${siteLink}<div class="box">
+      <main class="page">${siteLink}${fullButton}<div class="box">
         <h1 id="join-title">${esc(roomTitle())}</h1>
         <form id="join" novalidate>
           <label for="name">Tên của bạn</label>
@@ -362,7 +373,7 @@ function roomPage(roomId) {
       <div class="game">
         <div class="bar"><span class="status" id="status" aria-live="polite"></span>
           <span class="phom-clock" id="phom-clock" role="timer" hidden></span><span class="net" id="net"></span>
-          <button class="btn ghost small" id="leave" type="button">Rời</button>
+          ${fullButton}<button class="btn ghost small" id="leave" type="button">Rời</button>
           <span class="visually-hidden" id="leave-hint">${LEAVE_HINT}</span></div>
         <div id="offline"></div>
         <div id="table">
@@ -373,11 +384,14 @@ function roomPage(roomId) {
         <div class="dock">
           <div class="actions" id="actions">
             <div class="turn-actions" id="turn-actions"></div>
-            <div class="hand-sort" id="hand-sort" role="radiogroup" aria-label="Xếp bài trên tay theo">
-              <span aria-hidden="true">Xếp</span>
-              <label><input type="radio" name="hand-sort" value="meld" /><span>Bộ</span></label>
-              <label><input type="radio" name="hand-sort" value="suit" /><span>Chất</span></label>
-              <label><input type="radio" name="hand-sort" value="rank" /><span>Số</span></label>
+            <div class="hand-tools">
+              <div id="auto-show"></div>
+              <div class="hand-sort" id="hand-sort" role="radiogroup" aria-label="Xếp bài trên tay theo">
+                <span aria-hidden="true">Xếp</span>
+                <label><input type="radio" name="hand-sort" value="meld" /><span>Bộ</span></label>
+                <label><input type="radio" name="hand-sort" value="suit" /><span>Chất</span></label>
+                <label><input type="radio" name="hand-sort" value="rank" /><span>Số</span></label>
+              </div>
             </div>
           </div>
           <div class="hand" id="hand" role="group" aria-label="Bài trên tay"></div>
@@ -546,6 +560,8 @@ function roomPage(roomId) {
     app.querySelector('#turn-actions').innerHTML = actions;
     const sort = app.querySelector('#hand-sort');
     sort.hidden = game.phase === 'finished';
+    app.querySelector('#auto-show').innerHTML = sort.hidden ? ''
+      : `<button class="btn ghost small" data-action="toggleAutoShow" data-key="act-toggleAutoShow">Tự hạ: ${local.autoShow ? 'Bật' : 'Tắt'}</button>`;
     sort.querySelector(`[value="${local.sort}"]`).checked = true;
     app.querySelector('#actions').hidden = sort.hidden && !actions;
     fitHand();
@@ -579,7 +595,7 @@ function roomPage(roomId) {
       });
     }
     const fresh = events;
-    tablePromise.then((t) => { if (t === table) t.render(state, ui, fresh); });
+    tablePromise.then((t) => { if (t === table) t.render(state, { ...ui, turnEnd: clockEnd }, fresh); });
   }
 
   // Giữa bàn: nút Bốc bài lớn và các cách ăn, như bàn phỏm thật.
@@ -600,9 +616,10 @@ function roomPage(roomId) {
     }
     if (ui.mode === 'show') {
       out.push(b('autoShowNow', 'Hạ tự động', { cls: 'gold' }));
-      out.push(b('group', 'Ghép phỏm', { disabled: !ui.can.group }));
+      out.push('<div class="group-actions">', b('group', 'Ghép phỏm', { disabled: !ui.can.group }));
       if (ui.can.suggest) out.push(b('suggest', 'Gợi ý', { cls: 'gold' }));
       if (ui.can.ungroup) out.push(b('ungroup', 'Bỏ ghép', { cls: 'ghost' }));
+      out.push('</div>');
       out.push(b('show', local.pending.length ? `Hạ ${local.pending.length} phỏm` : 'Móm, không hạ', { disabled: !ui.can.show }));
     }
     if (ui.mode === 'send') {
@@ -613,7 +630,6 @@ function roomPage(roomId) {
       });
     }
     if (game.phase === 'finished' && local.hideResult) out.push(b('showResult', 'Bảng điểm', { cls: 'gold' }));
-    if (game.phase !== 'finished') out.push(b('toggleAutoShow', local.autoShow ? 'Tự hạ: Bật' : 'Tự hạ: Tắt', { cls: 'ghost small' }));
     return out.join('');
   }
 

@@ -11,6 +11,7 @@ import { createDeck, handPoints, mulberry32, shuffle } from './cards.js';
 import { canExtend, findBestMelds, findEatMelds, findWinMelds, isMeld, keepsEatMelds } from './melds.js';
 
 export const SEATS = 4;
+export const TURN_MS = 30_000; // thời gian nghĩ mỗi lượt, cả Phỏm lẫn Poker; client vẽ viền đếm giờ theo số này
 export const HAND_SIZE = 9;
 export const ROW_SIZE = 4;
 export const DISCARDS_PER_PLAYER = ROW_SIZE;

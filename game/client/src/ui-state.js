@@ -70,6 +70,7 @@ const ERRORS = [
   [/need a meld of your own/, 'Phải có phỏm đã hạ mới được gửi bài.'],
   [/does not fit/, 'Lá này không gửi vào phỏm đó được.'],
   [/not in your hand/, 'Lá này không có trên tay bạn.'],
+  [/^(offline|timeout)$/, 'Chưa nối được máy chủ. Bạn thử lại nhé.'],
   [/slow down/, 'Thao tác nhanh quá, chờ một chút.'],
   [/time is up/, 'Hết giờ vẽ rồi.'],
   [/too many strokes/, 'Bạn đã vẽ hết số nét cho phép.'],

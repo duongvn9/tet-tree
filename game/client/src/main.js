@@ -240,7 +240,10 @@ function roomPage(roomId) {
       const name = app.querySelector('#name').value.trim();
       if (!name) return;
       local.joinError = '';
+      const button = e.target.querySelector('button');
+      button.disabled = true;
       const ack = await net.join(name);
+      button.disabled = false;
       if (!ack.ok) { local.joinError = translateError(ack.error); render(); }
     };
     app.querySelector('#name').focus();

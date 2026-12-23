@@ -207,6 +207,7 @@ test('ván đang chơi: người tới lượt cầm bài, người khác lắc 
 
 test('dịch lỗi server sang tiếng Việt', () => {
   assert.equal(translateError('not your turn'), 'Chưa tới lượt bạn.');
+  assert.equal(translateError('timeout'), 'Chưa nối được máy chủ. Bạn thử lại nhé.');
   assert.match(translateError('weird'), /weird/);
 });
 

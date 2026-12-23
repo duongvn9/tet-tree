@@ -31,7 +31,8 @@ export function connectRoom(roomId, { onState, onStatus, onJoinError, onFaceStro
   let replaced = false;
 
   const emit = (event, payload) => new Promise((resolve) => {
-    if (!socket.connected) { resolve({ ok: false, error: 'offline' }); return; }
+    // Vào phòng khi chưa nối xong: socket.io giữ lại, nối được là gửi. Hành động trong ván thì không, vì có thể đã lỡ lượt.
+    if (!socket.connected && event !== 'join') { resolve({ ok: false, error: 'offline' }); return; }
     socket.timeout(8000).emit(event, payload, (err, ack) => resolve(err ? { ok: false, error: 'timeout' } : ack));
   });
 

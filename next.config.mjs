@@ -27,7 +27,7 @@ export default (phase) => ({
       { source: '/game/room/:id', destination: '/game/index.html' },
     ];
   },
-  // next/image (wizard thumbnails) only for these folders, and only at the current version.
+  // next/image (wizard thumbnails, small tree pictures) only for these folders, and only at the current version.
   images: { localPatterns: ['/hangers/**', '/scenes/**', '/trees/**'].map((pathname) => ({ pathname, search: `?v=${v}` })) },
   async headers() {
     if (phase === PHASE_DEVELOPMENT_SERVER) return []; // files get swapped in place while working

@@ -11,8 +11,9 @@ const H = Math.round((W * 320) / 263);
 const MARGIN = 8;
 const DRAG = 6; // px the pointer must move before a press counts as a drag rather than a tap
 
+const viewWidth = () => document.documentElement.clientWidth; // innerWidth counts the scrollbar, which would cover the label
 const clamp = (v, max) => Math.max(MARGIN, Math.min(max - MARGIN, v));
-const place = (x, y) => ({ x: clamp(x, window.innerWidth - W), y: clamp(y, window.innerHeight - H) });
+const place = (x, y) => ({ x: clamp(x, viewWidth() - W), y: clamp(y, window.innerHeight - H) });
 
 // A little chibi sitting on the page, dealing cards over and over, with the way into the game always showing beside it.
 // Drag it anywhere; tapping the chibi itself opens the game too.
@@ -25,7 +26,7 @@ export default function ChibiPet() {
     let spot = null;
     try { spot = JSON.parse(localStorage.getItem(SPOT)); } catch {}
     const fx = spot?.fx ?? 1; const fy = spot?.fy ?? 1; // bottom right the first time
-    setPos(place(fx * (window.innerWidth - W), fy * (window.innerHeight - H)));
+    setPos(place(fx * (viewWidth() - W), fy * (window.innerHeight - H)));
     const keepInside = () => setPos((p) => p && place(p.x, p.y));
     window.addEventListener('resize', keepInside);
     return () => window.removeEventListener('resize', keepInside);
@@ -34,7 +35,7 @@ export default function ChibiPet() {
   if (!GAME_URL || !pos) return null;
 
   const save = (p) => {
-    const fx = p.x / Math.max(1, window.innerWidth - W); const fy = p.y / Math.max(1, window.innerHeight - H);
+    const fx = p.x / Math.max(1, viewWidth() - W); const fy = p.y / Math.max(1, window.innerHeight - H);
     localStorage.setItem(SPOT, JSON.stringify({ fx: +fx.toFixed(3), fy: +fy.toFixed(3) }));
   };
 
@@ -74,7 +75,7 @@ export default function ChibiPet() {
 
   // Bubble above the pet, or below it when the pet sits near the top; nudged sideways to stay on screen.
   const below = pos.y < 60;
-  const side = pos.x + W / 2 > window.innerWidth / 2 ? 'left' : 'right';
+  const side = pos.x + W / 2 > viewWidth() / 2 ? 'left' : 'right';
 
   return (
     <div className={`chibi${dragging ? ' dragging' : ''}`} style={{ left: pos.x, top: pos.y, width: W, height: H }}>

@@ -94,8 +94,14 @@ body:has(.wizard) .music-btn { left: auto; right: 22px; top: calc(56px + env(saf
   font-size: max(7px, 2cqw); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .orn.static { cursor: default; z-index: 3; }
-.stage.v3d .orn .e { width: 8cqw; }
+.stage.v3d .orn .e { width: 8cqw; filter: none; } /* a shadow on each moving ornament is re-blurred every frame: 60 of them drop a laptop from 60 to 35 fps */
 .orn.side .lbl { visibility: hidden; }
+
+/* ---------- Loading screen (components/Loading.js) ---------- */
+.loading-page { min-height: 100svh; display: grid; place-items: center; }
+.loading-page .icon { width: 64px; animation: breathe 1.2s ease-in-out infinite; }
+@keyframes breathe { 50% { transform: scale(1.2); } }
+@media (prefers-reduced-motion: reduce) { .loading-page .icon { animation: none; } }
 
 /* ---------- Tree page ---------- */
 .tree-page { height: 100svh; min-height: 600px; }

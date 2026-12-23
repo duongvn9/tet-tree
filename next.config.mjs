@@ -14,6 +14,8 @@ const v = hash.digest('hex').slice(0, 10);
 
 export default (phase) => ({
   env: { NEXT_PUBLIC_ASSET_V: v },
+  // Titles always in <head>, for every visitor: with loading.js they would stream into <body>, which link previews may not read.
+  htmlLimitedBots: /.*/,
   // next/image (wizard thumbnails) only for these folders, and only at the current version.
   images: { localPatterns: ['/hangers/**', '/scenes/**', '/trees/**'].map((pathname) => ({ pathname, search: `?v=${v}` })) },
   async headers() {

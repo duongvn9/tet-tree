@@ -117,7 +117,7 @@ export function createPokerView(app, { net, emotes, toast, leave }) {
             : `<button class="btn gold" type="button" data-move="call">Theo ${chips(legal.call)}</button>`}
           ${legal.allIn ? '<button class="btn ghost" type="button" data-move="allIn">Tất tay</button>' : ''}
         </div>
-        ${wager ? `<form class="poker-wager">
+        ${wager ? `<form class="poker-wager" novalidate>
           <input aria-label="Mức cược tổng trong vòng này" type="number" inputmode="numeric" name="amount"
             min="${wager.min}" max="${wager.max}" value="${wager.min}" step="1" required>
           <button class="btn" data-move="${wager.type}">${wager.type === 'bet' ? 'Cược' : 'Tố đến'}</button>
@@ -178,7 +178,12 @@ export function createPokerView(app, { net, emotes, toast, leave }) {
   controls.addEventListener('submit', (event) => {
     event.preventDefault();
     const { wager } = state.game.legal ?? {};
-    if (wager) void move(wager.type, event.target.elements.amount.valueAsNumber);
+    if (!wager) return;
+    const { amount } = event.target.elements;
+    amount.setAttribute('aria-invalid', String(!amount.validity.valid));
+    if (amount.validity.valid) { void move(wager.type, amount.valueAsNumber); return; }
+    toast(`Nhập số chip từ ${chips(wager.min)} đến ${chips(wager.max)} nhé.`);
+    amount.focus();
   });
 
   return {

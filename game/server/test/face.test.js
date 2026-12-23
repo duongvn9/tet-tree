@@ -20,6 +20,15 @@ function finishedRoom(faceMs = 60_000) {
   return room;
 }
 
+test('faceMs = 0: hết ván ra thẳng bảng điểm, không có phần vẽ mặt', () => {
+  const room = finishedRoom(0);
+  try {
+    assert.equal(room.phase, 'finished');
+    assert.equal(room.view(0).face, null);
+    assert.throws(() => room.draw(0, stroke), /nobody is drawing/);
+  } finally { room.dispose(); }
+});
+
 test('hết ván thì sang pha draw-face, chỉ ba người không bét được vẽ', () => {
   const room = finishedRoom();
   try {

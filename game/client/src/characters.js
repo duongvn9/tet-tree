@@ -103,9 +103,9 @@ export class CharacterView {
     const c = new Container();
     const w = s * 0.56; const h = s * 0.72;
     c.addChild(new Graphics().roundRect(-w / 2, -h, w, h, 6).fill(0x8a1a1f).stroke({ width: 1, color: GOLD }));
-    const label = new Text({ text: state, style: { fontFamily: 'system-ui, sans-serif', fontSize: Math.max(9, Math.round(s * 0.2)), fill: GOLD, fontWeight: '700' } });
+    const label = new Text({ text: state, style: { fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif', fontSize: Math.max(9, Math.round(s * 0.2)), fill: GOLD, fontWeight: '700' } });
     label.anchor.set(0.5); label.position.set(0, -h * 0.62);
-    const code = new Text({ text: this.character, style: { fontFamily: 'system-ui, sans-serif', fontSize: Math.max(7, Math.round(s * 0.13)), fill: 0xfff6e0 } });
+    const code = new Text({ text: this.character, style: { fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif', fontSize: Math.max(7, Math.round(s * 0.13)), fill: 0xfff6e0 } });
     code.anchor.set(0.5); code.position.set(0, -h * 0.25);
     if (code.width > w * 1.6) code.visible = false;
     c.addChild(label, code);

@@ -8,7 +8,8 @@ export function createEmoteView({ send, notify, ownSeat, seatAnchor }) {
   picker.className = 'emote-picker';
   picker.innerHTML = `
     <button type="button" class="btn gold emote-toggle" aria-label="Mở biểu cảm" aria-expanded="false" aria-controls="emote-panel">
-      <span class="emote-icon" aria-hidden="true">☺</span><span class="emote-word" aria-hidden="true">emo</span>
+      <svg class="emote-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9.5" /><path d="M8.9 9.6h.01M15.1 9.6h.01" stroke-width="2.6" /><path d="M7.8 14.2a4.9 4.9 0 0 0 8.4 0" /></svg>
     </button>
     <div class="emote-panel" id="emote-panel" hidden>
       <div class="emote-tabs" role="tablist" aria-label="Loại biểu cảm">
@@ -122,7 +123,6 @@ export function createEmoteView({ send, notify, ownSeat, seatAnchor }) {
       board = layer;
       lobby = seats;
       if (host && picker.parentElement !== host) host.append(picker);
-      trigger.setAttribute('aria-label', host?.classList.contains('table-emote-tools') ? 'emo, mở biểu cảm' : 'Mở biểu cảm');
       if (!host) { picker.remove(); openPanel(false, false); }
       place();
     },

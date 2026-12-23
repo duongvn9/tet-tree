@@ -30,7 +30,7 @@ export default defineConfig({
   plugins: [sprites()],
   server: {
     port: 5173,
-    fs: { allow: ['..'] },
+    fs: { allow: ['..', '../../public/scenes'] }, // ảnh nền chung với trang cây
     // Khi dev, client và server cùng origin qua proxy nên không vướng CORS.
     proxy: {
       '/api': serverUrl,

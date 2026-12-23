@@ -2,7 +2,7 @@
 import crypto from 'node:crypto';
 import {
   addStroke, applyAction, botAction, chooseAutoDiscard, createFaceSession, createGame, endFace, FACE_MS, FaceError, faceOver,
-  discardBlockReason, GameError, mustShow, SEATS, viewFor,
+  discardBlockReason, GameError, mustShow, SEATS, TURN_MS, viewFor,
 } from '../../shared/src/index.js';
 import { getEmote } from '../../shared/src/emotes.js';
 
@@ -10,7 +10,6 @@ export class RoomError extends Error {}
 const fail = (message) => { throw new RoomError(message); };
 
 const ACTIONS = new Set(['draw', 'eat', 'discard', 'declareWin', 'show', 'send']);
-const DECISION_MS = 30_000;
 const LOBBY_RECONNECT_MS = 60_000;
 const cleanName = (name) => String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 20) || 'Người chơi';
 const decisionStep = (game) => {
@@ -241,7 +240,7 @@ export class Room {
     const step = decisionStep(this.game);
     const now = Date.now();
     if (this.decision?.seat !== seat || this.decision.step !== step) {
-      this.decision = { id: ++this.decisionId, seat, step, endsAt: now + DECISION_MS, botAt: null };
+      this.decision = { id: ++this.decisionId, seat, step, endsAt: now + TURN_MS, botAt: null };
     }
     const decision = this.decision;
     if (decision.stalled) return;

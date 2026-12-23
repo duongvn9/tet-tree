@@ -1,5 +1,6 @@
 import { HAND_NAMES } from '../../shared/src/poker/rank.js';
 import { esc, faceHtml, scoreCards, spoken } from './card-view.js';
+import { fullButton } from './mobile.js';
 import { createTable } from './table.js';
 import { canLeaveRoom, isRedCard, LEAVE_HINT, translateError } from './ui-state.js';
 
@@ -23,7 +24,7 @@ export function createPokerView(app, { net, emotes, toast, leave }) {
         <strong>Poker</strong><span class="status" id="poker-status" role="status"></span>
         <span id="poker-clock" role="timer" aria-label="Thời gian còn lại"></span>
         <span class="net" id="poker-net"></span>
-        <button class="btn ghost small" id="poker-leave" type="button">Rời</button>
+        ${fullButton}<button class="btn ghost small" id="poker-leave" type="button">Rời</button>
         <span class="visually-hidden" id="poker-leave-hint">${LEAVE_HINT}</span>
       </header>
       <div id="table">
@@ -59,7 +60,7 @@ export function createPokerView(app, { net, emotes, toast, leave }) {
   createTable(tableEl, () => emotes.place()).then((result) => {
     if (disposed) { result.destroy(); return; }
     table = result;
-    if (state) table.render(state, {});
+    if (state) table.render(state, { turnEnd: deadline });
   }).catch(() => {
     if (disposed) return;
     publicBoard.classList.remove('draw-status');
@@ -155,7 +156,7 @@ export function createPokerView(app, { net, emotes, toast, leave }) {
       <ul>${game.players.map((player) => `<li>${esc(name(player.seat))} · ${chips(player.stack)} chip
         ${player.folded ? ' · Bỏ bài' : player.streetBet && !game.result ? ` · Cược ${chips(player.streetBet)}` : ''}</li>`).join('')}</ul>`;
     renderControls();
-    table?.render(state, {});
+    table?.render(state, { turnEnd: deadline });
   }
 
   async function move(type, amount) {

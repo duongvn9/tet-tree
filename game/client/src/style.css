@@ -24,12 +24,17 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
 .page::before, .game::before { content: ""; position: fixed; inset: 0; z-index: -1; background: url("../../../public/scenes/wish.webp") center top / cover no-repeat; pointer-events: none; }
 @media (min-aspect-ratio: 1/1) { .page::before, .game::before { background-image: url("../../../public/scenes/wish-wide.webp"); } }
 @media (max-height: 460px) { .page:has(.site-link) { padding-block: 66px 16px; } } /* màn thấp: chừa chỗ cho nút Trang chủ */
-.site-link {
-  position: absolute; top: calc(14px + env(safe-area-inset-top)); left: calc(14px + env(safe-area-inset-left));
+.site-link { left: calc(14px + env(safe-area-inset-left)); }
+.page > .full-btn { right: calc(14px + env(safe-area-inset-right)); }
+.site-link, .page > .full-btn {
+  position: absolute; top: calc(14px + env(safe-area-inset-top));
   display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 16px 0 12px; border-radius: 22px;
   color: #f5f8f4; background: rgb(46 12 13 / 0.86); border: 1px solid rgb(242 222 200 / 0.18); font-size: 0.9rem; font-weight: 600; text-decoration: none;
 }
 .site-link:hover { background: #4a1416; }
+.bar .full-btn { display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 10px; color: var(--cream); background: rgb(20 4 4 / 0.72); }
+.bar .full-btn span, .no-full .bar .full-btn, :root:fullscreen .full-btn.full-btn { display: none; }
+@media not all and (pointer: coarse), (min-width: 901px), (display-mode: fullscreen), (display-mode: standalone) { .page > .full-btn, .bar .full-btn { display: none; } }
 .box { width: min(420px, 100%); background: var(--paper); border: 2px solid var(--gold); border-radius: 16px; padding: 20px; box-shadow: 0 6px 24px rgb(0 0 0 / 0.15); }
 .box h1 { margin: 0 0 4px; color: var(--deep); font-size: 1.5rem; }
 .box p { margin: 8px 0; line-height: 1.5; }
@@ -93,6 +98,7 @@ input[aria-invalid="true"] { border-color: #b3141c; }
 }
 .poker-dock .poker-hand {
   --card-w: clamp(42px, 8dvh, 72px);
+  --card-h: calc(var(--card-w) * 1.4);
   flex: 0 0 auto; padding: 0; gap: 6px; min-height: 0;
 }
 .poker-hand .card + .card { margin: 0; }
@@ -123,7 +129,7 @@ input[aria-invalid="true"] { border-color: #b3141c; }
 }
 .center-ui {
   position: absolute; left: var(--center-ui-x, 50%); top: var(--center-ui-top, 70%);
-  transform: translateX(-50%); z-index: 2; width: var(--center-ui-width, min(76%, 420px));
+  transform: translateX(-50%); z-index: 2; width: min(76%, 420px);
   display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none;
 }
 .center-ui .hint:empty { display: none; }
@@ -147,7 +153,7 @@ input[aria-invalid="true"] { border-color: #b3141c; }
 }
 .actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 0 auto; max-width: 760px; }
 .actions[hidden] { display: none; }
-.turn-actions { display: contents; }
+.turn-actions, .group-actions, .hand-tools, #auto-show { display: contents; }
 .discard-action { display: flex; flex: 0 0 100%; justify-content: center; }
 .actions .btn { border-radius: 999px; min-height: 40px; padding: 8px 16px; box-shadow: 0 3px 8px rgb(0 0 0 / 0.35); }
 .actions .btn:not(.gold):not(.ghost) { background: linear-gradient(#d8323a, #a3131a); border: 1px solid #ff8a8a; }
@@ -195,7 +201,8 @@ input[aria-invalid="true"] { border-color: #b3141c; }
 
 .modal { position: fixed; inset: 0; background: rgb(0 0 0 / 0.55); display: grid; place-items: center; padding: 16px; z-index: 5; }
 .modal .box { max-height: 90dvh; overflow: auto; color: var(--ink); }
-.ask { width: min(340px, calc(100% - 32px)); padding: 0; color: var(--ink); }
+.ask { width: min(340px, calc(100% - 32px)); max-height: calc(100dvh - 16px); overflow: auto; padding: 0; color: var(--ink); }
+#ask-detail { white-space: pre-line; }
 .ask::backdrop { background: rgb(0 0 0 / 0.55); }
 .ask form { padding: 20px; }
 .ask .row { margin-top: 16px; }
@@ -413,32 +420,69 @@ input[aria-invalid="true"] { border-color: #b3141c; }
 }
 
 @media (pointer: coarse) and (max-width: 900px) and (orientation: landscape) {
-  .game { --card-w: clamp(34px, 12dvh, 52px); --card-h: calc(var(--card-w) * 1.4); }
+  .game { --card-w: clamp(44px, 18dvh, 64px); --card-h: calc(var(--card-w) * 1.4); --dock-h: calc(var(--card-h) + 17px); }
   .game .btn, .game .card, .game .swatch { min-height: 40px; }
   .game .table-emote-tools .emote-toggle.btn { min-height: 40px; }
-  .bar { min-height: 44px; padding: 2px 8px; }
-  .offline { padding: 3px 8px; font-size: 0.76rem; }
-  .dock { display: flex; align-items: end; gap: 6px; padding: 0 6px 4px; }
-  .hand { flex: 1; min-width: 0; padding: 12px 4px 1px; min-height: calc(var(--card-h) + 13px); }
-  .card[aria-pressed="true"] { transform: translateY(-11px); }
-  .actions {
-    flex: 0 1 auto; max-width: 45%; margin: 0; gap: 4px; max-height: min(23dvh, 86px);
-    overflow-y: auto; overscroll-behavior: contain;
+  /* Màn thấp: thanh trên cùng thành các nhãn nổi trên bàn, nhường hết chiều cao cho bàn. */
+  .game { position: relative; }
+  .bar {
+    position: absolute; z-index: 3; top: calc(4px + env(safe-area-inset-top)); padding: 0; background: none; pointer-events: none;
+    left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right));
   }
-  .actions .btn { padding: 4px 8px; font-size: 0.78rem; }
+  .bar .status, .phom-clock, #poker-clock { padding: 4px 10px; border-radius: 12px; background: rgb(20 4 4 / 0.72); font-size: 0.75rem; line-height: 1.25; }
+  .bar .status:empty, #poker-clock:empty { display: none; }
+  .bar .status { padding-block: 0; border: solid transparent; border-width: 4px 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; flex: none; max-width: calc(25% - 30px); margin-right: auto; white-space: normal; text-wrap: balance; }
+  .bar button { pointer-events: auto; background: rgb(20 4 4 / 0.72); }
+  .bar .net:not(.bad), .poker-game .bar > strong { display: none; }
+  .poker-game .bar { justify-content: center; }
+  .poker-game .bar .status { max-width: 46%; margin: 0; }
+  .poker-game .bar button { position: absolute; top: 0; right: 0; }
+  .poker-game .bar .full-btn { top: 92px; right: 3px; }
+  .poker-game .poker-emote-tools { top: 50px; }
+  .dock, .poker-dock { background: none; }
+  .offline { padding: 3px 170px; font-size: 0.76rem; }
+  /* Bàn Phỏm chiếm cả màn, bài trên tay đè lên mép dưới bàn, bên trái chừa chỗ cho khung của mình (table.js). */
+  .dock {
+    position: absolute; bottom: env(safe-area-inset-bottom); padding: 0 6px 4px 82px;
+    left: env(safe-area-inset-left); right: env(safe-area-inset-right);
+  }
+  .hand { padding: 12px 4px 1px; min-height: calc(var(--card-h) + 13px); }
+  .card[aria-pressed="true"] { transform: translateY(-11px); }
+  /* Các nút nằm trên bàn, thành một hàng sát trên bài: xếp bài bên trái, đánh/hạ/bốc bên phải, biểu cảm ở góc. */
+  .actions {
+    position: absolute; bottom: 100%; left: 6px; right: 62px; max-width: none; pointer-events: none;
+    flex-flow: row-reverse nowrap; align-items: end; justify-content: space-between;
+  }
+  .turn-actions, .group-actions, .hand-tools { display: flex; gap: 4px; }
+  .turn-actions, .hand-tools { pointer-events: auto; }
+  .turn-actions { flex-wrap: wrap; justify-content: end; max-width: var(--actions-w); }
+  .group-actions { order: -1; flex: 0 0 100%; justify-content: end; }
+  .discard-action { flex: none; order: 1; }
+  .discard-action .btn { min-width: 84px; font-size: 0.95rem; }
+  .actions .btn { padding: 4px 10px; font-size: 0.78rem; }
+  /* Nút đè lên mặt bàn và lá bài nên phải có nền đặc mới đọc được. */
+  .actions .btn.ghost, .hand-sort { background: #3a0b0e; }
+  .actions .btn:disabled { opacity: 1; filter: brightness(0.6) saturate(0.6); }
   .hand-sort { font-size: 0.78rem; }
   .hand-sort > span { display: none; }
   .hand-sort label span { padding: 0 9px; }
-  .center-ui { gap: 4px; max-height: var(--center-ui-max-height, 40dvh); }
-  .center-ui .hint { font-size: 0.75rem; padding: 4px 8px; }
+  .center-ui { top: auto; left: auto; right: 62px; bottom: var(--dock-h); width: auto; max-width: var(--actions-w); transform: none; }
+  /* Lời nhắc thay chỗ dòng trạng thái ở góc trên trái. */
+  .center-ui .hint {
+    position: fixed; top: calc(4px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left));
+    max-width: calc(25vw - env(safe-area-inset-left) / 2 - 40px); padding: 4px 10px; border-radius: 12px; font-size: 0.75rem; text-align: left; text-wrap: balance;
+  }
   .center-ui .hint.is-status { display: none; }
-  .center-actions { gap: 4px; width: 100%; overflow-y: auto; overscroll-behavior: contain; }
-  .center-actions .btn { padding: 4px 8px; font-size: 0.78rem; }
-  .center-actions .btn.draw { min-width: min(100%, 132px); font-size: 1rem; }
+  .game:has(#hint:not(.is-status)) .status { visibility: hidden; }
+  .center-actions { gap: 4px; justify-content: end; }
+  .center-actions .btn { padding: 4px 10px; font-size: 0.78rem; }
+  .center-actions .btn.draw { order: 1; min-width: 108px; font-size: 1rem; }
   .center-actions .btn.draw.win { font-size: 1.3rem; }
   .emote-panel { width: min(354px, calc(100vw - 40px)); max-height: calc(100dvh - 108px); overflow: auto; }
+  .table-emote-tools:not(.poker-emote-tools) { top: auto; left: auto; right: 8px; bottom: var(--dock-h); transform: none; }
+  .table-emote-tools:not(.poker-emote-tools) .emote-panel { bottom: 0; left: auto; right: calc(100% + 7px); max-height: calc(100dvh - var(--dock-h) - 30px); }
   .emote-choices.phrase { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .emote-content { max-width: 134px; }
-  #toast { bottom: calc(82px + env(safe-area-inset-bottom)); }
+  #toast { bottom: calc(108px + env(safe-area-inset-bottom)); }
   .face .box { max-height: calc(100dvh - 24px); }
 }

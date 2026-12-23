@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { createDeck, shuffle } from '../../shared/src/cards.js';
+import { TURN_MS } from '../../shared/src/game.js';
 import {
   applyPokerAction, BIG_BLIND, createPokerHand, legalPokerActions, PokerError, pokerViewFor, STARTING_STACK,
 } from '../../shared/src/poker/game.js';
@@ -17,7 +18,7 @@ export class PokerRoom extends Room {
   constructor(id, options = {}) {
     super(id, options);
     this.gameType = 'poker';
-    this.turnMs = options.pokerTurnMs ?? 30_000;
+    this.turnMs = options.pokerTurnMs ?? TURN_MS;
     this.deadline = null;
     this.scheduled = null;
     this.handId = 0;

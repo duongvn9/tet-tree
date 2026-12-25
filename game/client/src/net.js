@@ -9,13 +9,19 @@ export const savedName = () => localStorage.getItem('phom:name') ?? '';
 export const savedToken = (roomId) => localStorage.getItem(tokenKey(roomId));
 export const forgetToken = (roomId) => localStorage.removeItem(tokenKey(roomId));
 
-export async function createRoom(gameType = 'phom') {
-  const query = gameType === 'phom' ? '' : `?gameType=${encodeURIComponent(gameType)}`;
-  const res = await fetch(`${SERVER}/api/rooms${query}`, { method: 'POST' });
+export async function createRoom(gameType = 'phom', isPublic = false) {
+  const query = new URLSearchParams({ gameType, ...(isPublic && { public: '1' }) });
+  const res = await fetch(`${SERVER}/api/rooms?${query}`, { method: 'POST' });
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? `HTTP ${res.status}`);
   const room = await res.json();
   if (gameType === 'poker' && room.gameType !== gameType) throw new Error('poker unavailable');
   return room;
+}
+
+export async function publicRooms() {
+  const res = await fetch(`${SERVER}/api/rooms`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()).rooms;
 }
 
 export async function roomInfo(roomId) {

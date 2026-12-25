@@ -39,6 +39,38 @@ test('health check answers 200 for the host', async () => {
   } finally { await server.close(); }
 });
 
+test('public rooms are listed only while someone waits in them and a seat is free; private rooms never are', async () => {
+  const { server, base, post } = await startServer();
+  try {
+    const list = async () => (await (await fetch(`${base}/api/rooms`)).json()).rooms;
+    const hidden = await post('/api/rooms');
+    const open = await post('/api/rooms?public=1');
+    const poker = await post('/api/rooms?gameType=poker&public=1');
+    assert.deepEqual(await list(), []); // chưa ai vào
+
+    const owner = await player(base, hidden.id, 'Private');
+    const host = await player(base, open.id, 'Host');
+    const dealer = await player(base, poker.id, 'Dealer');
+    assert.equal(owner.view.room.isPublic, false);
+    assert.equal(host.view.room.isPublic, true);
+    assert.deepEqual(await list(), [
+      { id: open.id, gameType: 'phom', host: 'Host', players: 1 },
+      { id: poker.id, gameType: 'poker', host: 'Dealer', players: 1 },
+    ]);
+
+    assert.equal((await emit(dealer.socket, 'leave', {})).ok, true);
+    const guests = [];
+    for (let i = 0; i < 3; i += 1) guests.push(await player(base, open.id, `G${i}`));
+    assert.deepEqual(await list(), []); // một phòng trống, một phòng đủ người
+
+    assert.equal((await emit(guests[0].socket, 'leave', {})).ok, true);
+    assert.deepEqual((await list()).map((r) => [r.id, r.players]), [[open.id, 3]]);
+    assert.equal((await emit(host.socket, 'start', { fillBots: true })).ok, true);
+    assert.deepEqual(await list(), []); // đang chơi
+    [owner, host, dealer, ...guests].forEach((p) => p.socket.close());
+  } finally { await server.close(); }
+});
+
 test('rooms: create, inspect, join, reject a fifth player', async () => {
   const { server, base, post } = await startServer();
   try {

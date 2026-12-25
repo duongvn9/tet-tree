@@ -3,7 +3,7 @@
 import { createFaceView } from './face-view.js';
 import { createEmoteView } from './emote-view.js';
 import { canFullscreen, fullButton, goFullscreen, mountRotatePrompt } from './mobile.js';
-import { connectRoom, createRoom, roomInfo, savedName, savedToken } from './net.js';
+import { connectRoom, createRoom, publicRooms, roomInfo, savedName, savedToken } from './net.js';
 import { appPath, at, BASE, SITE } from './paths.js';
 import { loadCardArt } from './card-art.js';
 import { esc, faceHtml, scoreCards, spoken } from './card-view.js';
@@ -66,13 +66,19 @@ document.addEventListener('click', (e) => {
 const siteLink = `<a href="${SITE}" class="site-link"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M10.5303 5.46967C10.8232 5.76256 10.8232 6.23744 10.5303 6.53033L5.81066 11.25H20C20.4142 11.25 20.75 11.5858 20.75 12C20.75 12.4142 20.4142 12.75 20 12.75H5.81066L10.5303 17.4697C10.8232 17.7626 10.8232 18.2374 10.5303 18.5303C10.2374 18.8232 9.76256 18.8232 9.46967 18.5303L3.46967 12.5303C3.17678 12.2374 3.17678 11.7626 3.46967 11.4697L9.46967 5.46967C9.76256 5.17678 10.2374 5.17678 10.5303 5.46967Z" /></svg>Trang chủ</a>`;
 
 // ---------- Trang chủ ----------
+const ROOMS_REFRESH_MS = 5000;
 function homePage() {
   document.title = 'Chơi bài Tết';
   app.innerHTML = `
     <main class="page">${siteLink}${fullButton}<div class="box game-chooser">
       <h1>Chơi bài Tết</h1>
-      <p>Chọn trò để tạo phòng rồi gửi link cho bạn bè.</p>
-      <div class="game-options" role="group" aria-label="Chọn trò để tạo phòng">
+      <fieldset class="room-kind">
+        <legend>Loại phòng</legend>
+        <label><input type="radio" name="kind" value="private" checked /><span>Riêng tư <small>Có mã hoặc link mới vào được</small></span></label>
+        <label><input type="radio" name="kind" value="public" /><span>Công khai <small>Ai cũng thấy và vào được</small></span></label>
+      </fieldset>
+      <p class="pick-game" id="pick-game">Chọn trò để tạo phòng</p>
+      <div class="game-options" role="group" aria-labelledby="pick-game">
         <button class="btn ghost" data-game="phom" type="button">Phỏm / Tá Lả <small>4 ghế</small></button>
         <button class="btn ghost" data-game="poker" type="button">Poker <small>Texas Hold’em · 2–4 ghế</small></button>
       </div>
@@ -83,6 +89,9 @@ function homePage() {
         <button class="btn gold">Vào</button></div>
         <p class="error" id="code-err" role="alert"></p>
       </form>
+      <h2 id="rooms-title">Phòng công khai đang chờ</h2>
+      <p class="muted" id="rooms-note" role="status">Đang tải danh sách phòng…</p>
+      <ul class="seats rooms" id="rooms" aria-labelledby="rooms-title"></ul>
     </div></main>`;
   const choices = [...app.querySelectorAll('[data-game]')];
   const error = app.querySelector('#err');
@@ -93,7 +102,7 @@ function homePage() {
       // Máy chủ miễn phí ngủ khi vắng người; lần gọi đầu có thể chờ tới một phút.
       const waking = setTimeout(() => { error.textContent = 'Đang đánh thức máy chủ, lần đầu có thể mất tới 1 phút…'; }, 3000);
       try {
-        const { link } = await createRoom(button.dataset.game);
+        const { link } = await createRoom(button.dataset.game, app.querySelector('[name="kind"]:checked').value === 'public');
         clearTimeout(waking);
         if (button.isConnected) navigate(link);
       } catch (err) {
@@ -111,6 +120,41 @@ function homePage() {
     if (code.validity.valid) navigate(`/room/${code.value.replace(/\D/g, '')}`);
     else fieldError(code, code.value.trim() ? 'Mã phòng gồm 6 chữ số, bạn xem lại nhé.' : 'Bạn chưa nhập mã phòng.');
   };
+  return watchRooms(app.querySelector('#rooms'), app.querySelector('#rooms-note'));
+}
+
+// Danh sách phòng công khai, tự làm mới khi trang đang mở. Trả về hàm dừng.
+function watchRooms(list, note) {
+  let timer;
+  let stopped = false;
+  let shown;
+  async function refresh() {
+    if (!document.hidden) {
+      try {
+        const rooms = await publicRooms();
+        if (stopped) return;
+        const key = JSON.stringify(rooms);
+        if (key !== shown) { // không đổi thì không dựng lại, để khỏi mất chỗ đang chọn bằng bàn phím
+          const focused = list.contains(document.activeElement) && document.activeElement.getAttribute('href');
+          list.innerHTML = rooms.map((room) => `<li>
+            <span><b>${esc(room.host)}</b><small>${room.gameType === 'poker' ? 'Poker' : 'Phỏm'} · ${room.players}/4 người</small></span>
+            <a class="btn small" data-link href="${at(`/room/${room.id}`)}" aria-label="Vào phòng của ${esc(room.host)}">Vào</a></li>`).join('');
+          if (focused) list.querySelector(`[href="${focused}"]`)?.focus();
+          shown = key;
+        }
+        const message = rooms.length ? '' : 'Chưa có phòng nào. Bạn tạo phòng công khai đầu tiên nhé.';
+        if (note.textContent !== message) note.textContent = message;
+      } catch {
+        if (stopped) return;
+        list.innerHTML = '';
+        shown = undefined;
+        note.textContent = 'Chưa tải được danh sách phòng, đang thử lại…';
+      }
+    }
+    timer = setTimeout(refresh, ROOMS_REFRESH_MS);
+  }
+  void refresh();
+  return () => { stopped = true; clearTimeout(timer); };
 }
 
 // ---------- Phòng ----------
@@ -315,7 +359,7 @@ function roomPage(roomId) {
       <main class="page"><div class="box">
         <div class="lobby-head"><h1>${esc(roomTitle())}</h1><div data-emote-mount></div></div>
         <p class="muted">${netLabel()}</p>
-        <p>Gửi link này cho bạn bè:</p>
+        <p>${room.isPublic ? '<b>Phòng công khai</b>: ai cũng thấy và vào được. Bạn vẫn có thể gửi link này:' : '<b>Phòng riêng tư</b>: gửi link này cho bạn bè để vào.'}</p>
         <div class="link" id="link">${esc(link)}</div>
         <div class="row" style="margin-top:8px"><button class="btn small gold" id="copy">Sao chép link</button></div>
         <ul class="seats" aria-label="Các ghế">${seats}</ul>
@@ -752,7 +796,7 @@ function route() {
   cleanup?.(); cleanup = null;
   const m = /^\/room\/([a-z0-9]{1,12})\/?$/i.exec(appPath(location.pathname));
   if (m) cleanup = roomPage(m[1].toLowerCase());
-  else homePage();
+  else cleanup = homePage();
 }
 function navigate(path) { history.pushState(null, '', at(path)); route(); } // path viết như ở gốc: '/', '/room/abc'
 document.addEventListener('click', (e) => {

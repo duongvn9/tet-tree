@@ -18,8 +18,9 @@ const decisionStep = (game) => {
 };
 
 export class Room {
-  constructor(id, { botDelayMs = 900, faceMs = FACE_MS, onChange = () => {}, onEmote = () => {}, seed } = {}) {
+  constructor(id, { botDelayMs = 900, faceMs = FACE_MS, onChange = () => {}, onEmote = () => {}, seed, isPublic = false } = {}) {
     this.id = id;
+    this.isPublic = isPublic; // công khai: hiện trong danh sách phòng ở trang chủ
     this.members = []; // { seat, name, token, connected, isBot }
     this.lobbyTimers = new Map();
     this.phase = 'lobby'; // lobby | playing | draw-face | finished
@@ -332,9 +333,14 @@ export class Room {
     clearTimeout(this.faceTimer); this.faceTimer = null;
   }
 
+  // Phòng công khai chỉ hiện khi vào được ngay: đang ở sảnh, có người thật đang chờ và còn ghế.
+  get listed() {
+    return this.isPublic && this.phase === 'lobby' && this.host !== null && this.members.length < SEATS;
+  }
+
   publicRoom() {
     return {
-      id: this.id, phase: this.phase, host: this.host,
+      id: this.id, isPublic: this.isPublic, phase: this.phase, host: this.host,
       members: this.members.map((m) => ({ seat: m.seat, name: m.name, connected: m.connected || m.isBot, isBot: m.isBot })),
     };
   }

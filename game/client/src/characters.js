@@ -78,16 +78,13 @@ export class CharacterView {
 
   switchTo(state) {
     this.shownState = state;
-    this.sheet = undefined;
-    this.body.removeChildren().forEach((c) => c.destroy({ children: true }));
-    this.sprite = null; this.placeholder = null;
-    this.drawPlaceholder(state);
+    // Giữ hình cũ trong lúc tải, để placeholder không nháy lên khi ảnh thật có sẵn.
     loadSheet(this.character, state).then((sheet) => {
       if (this.shownState !== state) return; // đã đổi trạng thái trong lúc tải
       this.sheet = sheet;
-      if (!sheet) return;
       this.body.removeChildren().forEach((c) => c.destroy({ children: true }));
-      this.placeholder = null;
+      this.sprite = null; this.placeholder = null;
+      if (!sheet) { this.drawPlaceholder(state); return; }
       // Ô 512x512, chân nằm ở `baseline`: co về khung và đặt chân sát đáy khung.
       const [cw] = sheet.meta.cell;
       const scale = this.size / cw;

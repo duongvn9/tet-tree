@@ -11,7 +11,7 @@ import LinkIcon from '../../components/LinkIcon';
 import Arrow from '../../components/Arrow';
 import { anchorsFor, toBox } from '../../components/Blossom3D';
 import { hangerIds } from '../../catalog';
-import { removeGift, setGift } from '../../actions';
+import { deleteWish, removeGift, setGift } from '../../actions';
 
 const PER_PAGE = 12;
 
@@ -49,7 +49,7 @@ async function shrinkImage(file, max = 1200) {
 export default function Tree({ tree, giftOn, gift, wishes, isOwner, opensIn, signedIn, initialView, sent }) {
   const router = useRouter();
   const [view, setView] = useState(initialView);
-  const [page, setPage] = useState(0);
+  const [wanted, setPage] = useState(0);
   const [rot, setRot] = useState(0);
   const [open, setOpen] = useState(null);
   const [menu, setMenu] = useState(false);
@@ -59,6 +59,7 @@ export default function Tree({ tree, giftOn, gift, wishes, isOwner, opensIn, sig
   const [toast, setToast] = useState(sent ? 'Đã treo lời chúc lên cây! 🧧' : '');
   const drag = useRef({ active: false, moved: false, x: 0 });
   const pages = Math.max(1, Math.ceil(wishes.length / PER_PAGE));
+  const page = Math.min(wanted, pages - 1); // deleting the only wish on the last page leaves one page fewer
   const shown = view === '2d' ? wishes.slice(page * PER_PAGE, (page + 1) * PER_PAGE) : wishes;
   const wishHref = `/t/${tree.id}/wish`;
   const spots = anchorsFor(tree.style);
@@ -173,6 +174,13 @@ export default function Tree({ tree, giftOn, gift, wishes, isOwner, opensIn, sig
     setGiftOpen(false);
     await removeGift(tree.id);
     setToast('Đã gỡ ảnh lì xì.');
+  };
+
+  const dropWish = async () => {
+    if (!confirm(`Xóa lời chúc của ${open.author}? Xóa rồi không lấy lại được.`)) return;
+    const res = await deleteWish(tree.id, open.id).catch(() => null);
+    setOpen(null);
+    setToast(res?.ok ? 'Đã xóa lời chúc.' : 'Chưa xóa được, thử lại nhé.');
   };
 
   const shareLink = () => copy(`${location.origin}/t/${tree.id}`, 'Đã copy link! Gửi cho bạn bè nhé 💌');
@@ -313,7 +321,9 @@ export default function Tree({ tree, giftOn, gift, wishes, isOwner, opensIn, sig
                 <p className="sub">{isOwner ? 'Quay lại lúc 00:00 mùng 1 Tết để đọc nhé.' : 'Người viết để thư này ở chế độ riêng tư.'}</p>
               </>
             )}
-            {!isOwner && <Link href={wishHref} className="btn btn-red btn-block">Gửi lời chúc của bạn</Link>}
+            {isOwner
+              ? <button className="link-btn" onClick={dropWish}>Xóa lời chúc này</button>
+              : <Link href={wishHref} className="btn btn-red btn-block">Gửi lời chúc của bạn</Link>}
           </div>
         </div>
       )}

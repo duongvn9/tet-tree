@@ -10,6 +10,7 @@ const hand = Patrick_Hand({ weight: '400', subsets: ['latin', 'vietnamese'], var
 export const metadata = {
   title: `${BRAND}: cây mai, cây đào ngày Tết miễn phí`,
   description: 'Tạo cây mai, cây đào ngày Tết, chia sẻ link và nhận lời chúc năm mới từ bạn bè dưới dạng món treo. Mở thư lúc giao thừa.',
+  openGraph: { images: [asset('/og/mai.jpg')] }, // the picture shown when a link is pasted in a chat; title and text come from the page
 };
 
 export default function RootLayout({ children }) {

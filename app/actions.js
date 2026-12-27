@@ -1,13 +1,16 @@
 'use server';
 import { randomBytes } from 'node:crypto';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { after } from 'next/server';
 import sql from '../lib/db';
 import { notifyOwner } from '../lib/mail';
-import { clearSession, getSession, setSession, unsubscribeUid, verifyFirebaseToken } from '../lib/session';
+import { clearSession, getSession, senderId, setSession, unsubscribeUid, verifyFirebaseToken } from '../lib/session';
 import { imageType } from '../lib/imageType.mjs';
 import { hangerIds, ORNAMENTS, SCENES, TREE_STYLES } from './catalog';
+
+const WISH_CAP = 20; // wishes one network may send in 10 minutes: room for a family or a class on one wifi, not for a script
 
 const clean = (v, max) => String(v ?? '').trim().slice(0, max);
 const oneOf = (list, v) => (list.includes(v) ? v : list[0]);
@@ -96,12 +99,28 @@ export async function addWish(treeId, _prev, formData) {
   if (!tree) return { error: 'Cây không tồn tại.' };
   const shownAuthor = formData.get('hide') === 'on' ? 'Ẩn danh' : author;
   const isPublic = formData.get('public') === 'on';
-  await sql`INSERT INTO wishes (tree_id, author, message, ornament, is_public)
-            VALUES (${treeId}, ${shownAuthor}, ${message}, ${ornament}, ${isPublic})`;
+  const ip = (await headers()).get('x-real-ip'); // set by Vercel, a visitor can't fake it; missing on a local run, which has no cap
+  const sender = ip && senderId(ip);
+  // shortcut: sends landing at the same instant on several servers can slip a few past the cap; lock per sender if that matters.
+  const sent = await sql`INSERT INTO wishes (tree_id, author, message, ornament, is_public, sender)
+            SELECT ${treeId}, ${shownAuthor}, ${message}, ${ornament}, ${isPublic}::boolean, ${sender}::text
+            WHERE (SELECT count(*) FROM wishes WHERE sender = ${sender}::text AND created_at > now() - interval '10 minutes') < ${WISH_CAP}
+            RETURNING 1`;
+  if (!sent.length) return { error: 'Mạng bạn đang dùng vừa gửi rất nhiều lời chúc. Đợi khoảng 10 phút rồi bấm gửi lại nhé, thư vẫn còn đây.' };
   revalidatePath(`/t/${treeId}`);
   // Mail the owner after the response, so the writer is not kept waiting and a mail error can't lose the wish.
   after(() => notifyOwner(treeId).catch((e) => console.error('notifyOwner failed', e)));
   redirect(`/t/${treeId}?sent=1`);
+}
+
+// Only the tree's owner can take a wish down, for good.
+export async function deleteWish(treeId, wishId) {
+  const me = await getSession();
+  if (!me) return;
+  const gone = await sql`DELETE FROM wishes w USING trees t
+                         WHERE w.id = ${Number(wishId) || 0} AND w.tree_id = ${String(treeId)} AND t.id = w.tree_id AND t.owner_uid = ${me.uid} RETURNING 1`;
+  revalidatePath(`/t/${treeId}`);
+  return { ok: gone.length > 0 };
 }
 
 // "Cây của tôi" switch. Turning it back on starts fresh, so the next mail doesn't count wishes from while it was off.

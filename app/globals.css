@@ -133,8 +133,8 @@ body:has(.wizard) .music-btn { left: auto; right: 22px; top: calc(60px + env(saf
 .countdown { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); z-index: 20; display: grid; padding: 5px 14px 6px; border-radius: 14px; background: var(--pill); border: 1px solid var(--line); text-align: center; white-space: nowrap; font-size: 15px; font-variant-numeric: tabular-nums; }
 .countdown small { font-size: 11px; color: var(--muted); }
 @media (max-width: 480px) { .countdown { left: calc(50% - 29px); padding-inline: 10px; font-size: 14px; } } /* the middle of the gap between the music button and 2D/3D */
-.fireworks { position: fixed; inset: 0; z-index: 49; /* under letters (50) and toasts (60) */ width: 100%; height: 100%; pointer-events: none; animation: dusk 9s both; }
-@keyframes dusk { 0%, 100% { background: rgba(12, 6, 32, 0); } 10%, 80% { background: rgba(12, 6, 32, 0.55); } }
+.fireworks { position: fixed; inset: 0; z-index: 49; /* under letters (50) and toasts (60) */ width: 100%; height: 100%; pointer-events: none; background: linear-gradient(rgba(10, 6, 34, 0.62), rgba(10, 6, 34, 0.2)); animation: dusk 10s both; }
+@keyframes dusk { 0%, 100% { opacity: 0; } 6%, 88% { opacity: 1; } }
 .stage { position: absolute; left: 50%; top: min(86%, calc(100% - 150px)); transform: translate(-50%, -97%); /* tree foot (97% of the stage) on the painted floor (86% portrait, 88% landscape), kept clear of the ~110px .bottom bar plus the pot shadow */ height: min(64svh, 560px); max-width: 92vw; aspect-ratio: 3 / 4; touch-action: pan-y; user-select: none; }
 .stage.v3d { cursor: grab; }
 /* Landscape screens have height to spare: a bigger tree (the 560px cap made it look small on laptops). */

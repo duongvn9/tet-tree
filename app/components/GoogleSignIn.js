@@ -1,7 +1,7 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { googleIdToken } from '../../lib/firebase';
+import { googleIdToken, prepareSignIn } from '../../lib/firebase';
 import { signIn } from '../actions';
 import LinkIcon from './LinkIcon';
 
@@ -22,6 +22,10 @@ export default function GoogleSignIn({ next, inApp, label = 'Đăng nhập với
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
 
+  useEffect(() => {
+    try { prepareSignIn(); } catch { /* the click runs into the same error and shows it */ }
+  }, []);
+
   const go = async () => {
     setBusy(true);
     setError('');
@@ -34,7 +38,7 @@ export default function GoogleSignIn({ next, inApp, label = 'Đăng nhập với
       // Closing the popup is not an error worth showing.
       if (e?.code !== 'auth/popup-closed-by-user' && e?.code !== 'auth/cancelled-popup-request') {
         setError(e?.code === 'auth/popup-blocked'
-          ? 'Trình duyệt đã chặn cửa sổ đăng nhập. Hãy cho phép popup, hoặc mở trang bằng Chrome/Safari.'
+          ? 'Cửa sổ đăng nhập chưa mở được, bạn bấm lại lần nữa nhé. Nếu vẫn không được, hãy cho phép trang này mở cửa sổ bật lên (popup).'
           : e?.message?.startsWith('Đăng nhập') ? e.message : 'Đăng nhập không thành công, thử lại nhé.');
       }
       setBusy(false);

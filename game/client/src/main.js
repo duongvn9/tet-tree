@@ -70,7 +70,7 @@ const ROOMS_REFRESH_MS = 5000;
 function homePage() {
   document.title = 'Chơi bài Tết';
   app.innerHTML = `
-    <main class="page">${siteLink}${fullButton}<div class="box game-chooser">
+    <main class="page">${siteLink}${fullButton}<div class="home-cards"><div class="box game-chooser">
       <h1>Chơi bài Tết</h1>
       <fieldset class="room-kind">
         <legend>Loại phòng</legend>
@@ -89,10 +89,12 @@ function homePage() {
         <button class="btn gold">Vào</button></div>
         <p class="error" id="code-err" role="alert"></p>
       </form>
-      <h2 id="rooms-title">Phòng công khai đang chờ</h2>
+    </div>
+    <section class="box rooms-box" aria-labelledby="rooms-title">
+      <h2 id="rooms-title">Phòng công khai đang chờ <span id="rooms-count"></span></h2>
       <p class="muted" id="rooms-note" role="status">Đang tải danh sách phòng…</p>
       <ul class="seats rooms" id="rooms" aria-labelledby="rooms-title"></ul>
-    </div></main>`;
+    </section></div></main>`;
   const choices = [...app.querySelectorAll('[data-game]')];
   const error = app.querySelector('#err');
   for (const button of choices) {
@@ -100,13 +102,14 @@ function homePage() {
       choices.forEach((choice) => { choice.disabled = true; });
       error.textContent = '';
       // Máy chủ miễn phí ngủ khi vắng người; lần gọi đầu có thể chờ tới một phút.
-      const waking = setTimeout(() => { error.textContent = 'Đang đánh thức máy chủ, lần đầu có thể mất tới 1 phút…'; }, 3000);
+      const waking = setTimeout(() => { error.className = 'muted'; error.textContent = 'Đang đánh thức máy chủ lần đầu, nó ngủ hơi say nên chờ tầm 1 phút nhé. Nhà chưa có kinh phí mua server xịn, mong quý vị thông cảm\u00a0🧧'; }, 3000);
       try {
         const { link } = await createRoom(button.dataset.game, app.querySelector('[name="kind"]:checked').value === 'public');
         clearTimeout(waking);
         if (button.isConnected) navigate(link);
       } catch (err) {
         clearTimeout(waking);
+        error.className = 'error';
         error.textContent = err.message === 'poker unavailable' ? 'Máy chủ này chưa hỗ trợ Poker.'
           : 'Chưa tạo được phòng. Bạn thử lại nhé.';
         choices.forEach((choice) => { choice.disabled = false; });
@@ -120,11 +123,11 @@ function homePage() {
     if (code.validity.valid) navigate(`/room/${code.value.replace(/\D/g, '')}`);
     else fieldError(code, code.value.trim() ? 'Mã phòng gồm 6 chữ số, bạn xem lại nhé.' : 'Bạn chưa nhập mã phòng.');
   };
-  return watchRooms(app.querySelector('#rooms'), app.querySelector('#rooms-note'));
+  return watchRooms(app.querySelector('#rooms'), app.querySelector('#rooms-note'), app.querySelector('#rooms-count'));
 }
 
 // Danh sách phòng công khai, tự làm mới khi trang đang mở. Trả về hàm dừng.
-function watchRooms(list, note) {
+function watchRooms(list, note, count) {
   let timer;
   let stopped = false;
   let shown;
@@ -140,6 +143,7 @@ function watchRooms(list, note) {
             <span><b>${esc(room.host)}</b><small>${room.gameType === 'poker' ? 'Poker' : 'Phỏm'} · ${room.players}/4 người</small></span>
             <a class="btn small" data-link href="${at(`/room/${room.id}`)}" aria-label="Vào phòng của ${esc(room.host)}">Vào</a></li>`).join('');
           if (focused) list.querySelector(`[href="${focused}"]`)?.focus();
+          count.textContent = rooms.length;
           shown = key;
         }
         const message = rooms.length ? '' : 'Chưa có phòng nào. Bạn tạo phòng công khai đầu tiên nhé.';
@@ -147,6 +151,7 @@ function watchRooms(list, note) {
       } catch {
         if (stopped) return;
         list.innerHTML = '';
+        count.textContent = '';
         shown = undefined;
         note.textContent = 'Chưa tải được danh sách phòng, đang thử lại…';
       }

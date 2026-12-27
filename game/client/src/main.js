@@ -102,7 +102,7 @@ function homePage() {
       choices.forEach((choice) => { choice.disabled = true; });
       error.textContent = '';
       // Máy chủ miễn phí ngủ khi vắng người; lần gọi đầu có thể chờ tới một phút.
-      const waking = setTimeout(() => { error.className = 'muted'; error.textContent ='Đang đánh thức máy chủ lần đầu, nó ngủ hơi say nên chờ tầm 1 phút nhé. Nhà chưa có kinh phí mua server xịn, mong quý vị thông cảm\u00a0🧧'; }, 3000);
+      const waking = setTimeout(() => { error.className = 'muted'; error.textContent = 'Đang đánh thức máy chủ lần đầu, nó ngủ hơi say nên chờ tầm 1 phút nhé. Nhà chưa có kinh phí mua server xịn, mong quý vị thông cảm\u00a0🧧'; }, 3000);
       try {
         const { link } = await createRoom(button.dataset.game, app.querySelector('[name="kind"]:checked').value === 'public');
         clearTimeout(waking);

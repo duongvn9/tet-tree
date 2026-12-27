@@ -23,7 +23,8 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
 /* Cùng nền giấy đỏ hoa mai, hoa đào với trang cây (app/globals.css); lớp fixed vì background-attachment: fixed hay lỗi trên iOS. */
 .page::before, .game::before { content: ""; position: fixed; inset: 0; z-index: -1; background: url("../../../public/scenes/wish.webp") center top / cover no-repeat; pointer-events: none; }
 @media (min-aspect-ratio: 1/1) { .page::before, .game::before { background-image: url("../../../public/scenes/wish-wide.webp"); } }
-@media (max-height: 460px) { .page:has(.site-link) { padding-block: 66px 16px; } } /* màn thấp: chừa chỗ cho nút Trang chủ */
+.page:has(.site-link) { padding-block: 66px; } /* chừa chỗ cho nút Trang chủ */
+@media (max-height: 460px) { .page:has(.site-link) { padding-bottom: 16px; } }
 .site-link { left: calc(14px + env(safe-area-inset-left)); }
 .page > .full-btn { right: calc(14px + env(safe-area-inset-right)); }
 .site-link, .page > .full-btn {
@@ -50,7 +51,8 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 .error { color: #9b0d14; font-weight: 600; }
 #join .row { margin-top: 14px; }
 
-.game-chooser { border-width: 1px; box-shadow: none; }
+.home-cards { display: grid; gap: 16px; width: min(420px, 100%); }
+.home-cards .box { border-width: 1px; box-shadow: none; }
 .game-chooser .pick-game { margin: 16px 0 8px; font-weight: 600; }
 .game-options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-block: 0 16px; }
 .game-options .btn {
@@ -59,16 +61,22 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 }
 .game-options .btn:hover:not(:disabled) { background: #f6d489; }
 .game-options small { font-size: 0.78rem; font-weight: 500; color: var(--ink); }
-.game-chooser .error:empty, .game-chooser .muted:empty, .rooms:empty { display: none; }
-.game-chooser h2 { margin: 20px 0 4px; font-size: 1rem; }
+.game-chooser .error:empty, .rooms-box .muted:empty, .rooms:empty { display: none; }
+.rooms-box h2 { margin: 0; color: var(--deep); font-size: 1.25rem; }
+#rooms-count:not(:empty) { display: inline-block; min-width: 28px; margin-left: 4px; padding: 2px 8px; border-radius: 999px; background: var(--gold); color: var(--ink); font-size: 0.9rem; text-align: center; font-variant-numeric: tabular-nums; }
 .room-kind { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 0; padding: 0; border: 0; }
 .room-kind legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
 .room-kind label { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 12px; border: 1px solid #c9a76a; border-radius: 10px; cursor: pointer; }
 .room-kind label:has(:checked) { background: #fbeccc; box-shadow: inset 0 0 0 1px var(--red); border-color: var(--red); }
 .room-kind input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--red); }
 .room-kind small, .rooms small { display: block; font-size: 0.78rem; font-weight: 500; }
-.rooms { max-height: 260px; overflow-y: auto; }
+.rooms-box .rooms { margin-bottom: 0; }
 .rooms li { align-items: center; }
+@media (min-width: 800px) { /* hai card cạnh nhau, cao bằng card tạo phòng; danh sách dài thì cuộn trong card */
+  .home-cards { grid-template-columns: 1fr 1fr; width: min(856px, 100%); }
+  .rooms-box { display: flex; flex-direction: column; }
+  .rooms { flex: 1 1 0px; min-height: 0; align-content: start; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #c9a76a transparent; }
+}
 input[aria-invalid="true"] { border-color: #b3141c; }
 .game-chooser #code { flex: 1; min-width: 0; }
 

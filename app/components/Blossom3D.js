@@ -205,7 +205,50 @@ function growSkeleton(THREE, rand, F) {
     }
     b.curve.needsUpdate = true; // drop cached arc lengths
   }
-  return branches;
+
+  // Fill holes in the crown: spread spots evenly over three domes, the last at its surface, and while one is further
+  // than HOLE from any flowering wood, grow a bough to it from the wood nearest by.
+  // Last, on its own rng and returned apart: the wood above places anchors.json, so it must stay exactly as it was.
+  const HOLE = 0.2; // in crown half-widths
+  const own = branches.length;
+  rand = rng(own);
+  const v = new THREE.Vector3();
+  const flowering = (b) => b.level >= F.flowerFrom;
+  const box = new THREE.Box3().setFromPoints(branches.filter(flowering).flatMap((b) => b.curve.points));
+  const mid = box.getCenter(new THREE.Vector3());
+  const half = box.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+  const spots = [0.5, 0.75, 0.97].flatMap((dome) => Array.from({ length: 120 }, (_, i) => {
+    const y = 1 - (1.25 * (i + 0.5)) / 120; // 1 = straight up .. -0.25: the underside stays open
+    const r = Math.sqrt(1 - y * y);
+    return new THREE.Vector3(Math.sin(i * 2.4) * r, y, Math.cos(i * 2.4) * r).multiplyScalar(dome);
+  }));
+  const gap = spots.map(() => Infinity); // squared distance to the nearest flowering wood
+  const cover = (b) => flowering(b) && b.curve.points.forEach((p) => {
+    v.copy(p).sub(mid).divide(half);
+    spots.forEach((spot, i) => { gap[i] = Math.min(gap[i], spot.distanceToSquared(v)); });
+  });
+  branches.forEach(cover);
+  for (let worst; (worst = Math.max(...gap)) > HOLE ** 2;) {
+    const at = gap.indexOf(worst);
+    gap[at] = 0; // one try each
+    const goal = spots[at].clone().multiply(half).add(mid);
+    let best = { cost: Infinity };
+    for (const b of branches) {
+      if (b.level === 0 || b.level === F.levels) continue;
+      b.curve.points.forEach((p, i, all) => {
+        const d = v.copy(goal).sub(p).length();
+        if (i === 0 || d < 0.3 * half.y) return;
+        const turn = v.angleTo(new THREE.Vector3().subVectors(p, all[i - 1])); // a side shoot, not a hairpin
+        const cost = d * (1 + turn);
+        if (cost < best.cost) best = { cost, d, p, r: b.r0 + ((b.r1 - b.r0) * i) / (all.length - 1) };
+      });
+    }
+    const from = branches.length;
+    // Three generations of shoots, each about 3/4 of the last, reach 2.3 x the first one's length.
+    grow(best.p.clone(), goal.clone().sub(best.p).normalize(), best.d / 2.3, Math.min(0.009, best.r * 0.75), F.levels - 2, spots[at].y > 0.2);
+    branches.slice(from).forEach(cover);
+  }
+  return [branches.slice(0, own), branches.slice(own)];
 }
 
 // Tube with radius tapering r0 → r1 times k (TubeGeometry is constant-radius; its ring i is centred on getPointAt(i / segs)).
@@ -718,7 +761,7 @@ const buildFor = (s) =>
     const F = s.trunk ? { ...FORMS[s.form], trunk: { ...FORMS[s.form].trunk, r: FORMS[s.form].trunk.r * s.trunk } } : FORMS[s.form];
     const P = POTS[TREE_STYLES.find((t) => t.id === s.id)?.pot ?? 'da'];
     const { soilY, soilR } = buildPot(THREE, pivot, P, env, rand);
-    const branches = growSkeleton(THREE, rand, F);
+    const [branches, filler] = growSkeleton(THREE, rand, F);
 
     // Fit the crown into the frame; the trunk base sits in the pot centre (growSkeleton centred the crown over it).
     const tips = branches.filter((b) => b.level === F.levels).map((b) => b.curve.points.at(-1));
@@ -752,7 +795,10 @@ const buildFor = (s) =>
       ];
       wood.push(taperedTube(THREE, { curve: new THREE.CatmullRomCurve3(pts), r0: 0.016 + 0.008 * rand(), r1: 0.004, level: 1 }, rand, s, 1 / S));
     }
-    const barkMap = barkTexture(THREE, rng(s.seed)); // its own rng: rand's order places the flowers, and so anchors.json
+    // Bark and filler boughs take their own rng: rand's order places the flowers, and so anchors.json.
+    const rand2 = rng(s.seed);
+    for (const b of filler) wood.push(taperedTube(THREE, b, rand2, s, 1 / S));
+    const barkMap = barkTexture(THREE, rand2);
     const woodMesh = new THREE.Mesh(mergeGeometries(wood), new THREE.MeshStandardMaterial({ vertexColors: true, map: barkMap, bumpMap: barkMap, bumpScale: 4, roughness: 0.9 }));
     woodMesh.castShadow = woodMesh.receiveShadow = true;
     tree.add(woodMesh);
@@ -762,8 +808,8 @@ const buildFor = (s) =>
     const up = new THREE.Vector3(0, 1, 0);
     const out = new THREE.Vector3();
     const dir = new THREE.Vector3();
-    for (const b of branches) {
-      if (b.level < F.flowerFrom) continue;
+    const dress = (rand) => (b) => {
+      if (b.level < F.flowerFrom) return;
       const nodes = Math.max(1, Math.round(((b.curve.getLength() * S) / F.node) * s.density));
       for (let i = 0; i < nodes; i++) {
         const t = Math.min(1, (i + 0.5 + (rand() - 0.5) * 0.6) / nodes);
@@ -780,9 +826,11 @@ const buildFor = (s) =>
           items[kind].push({ p, n: dir.clone(), roll: rand() * Math.PI * 2, s: 0.8 + 0.4 * rand() });
         }
       }
-    }
+    };
+    branches.forEach(dress(rand));
     const world = (it) => it.p.clone().multiplyScalar(S).add(tree.position);
-    const pts = items.flower.map(world);
+    const pts = items.flower.map(world); // before the filler's, so ornaments keep their spots
+    filler.forEach(dress(rand2));
     const box = new THREE.Box3().setFromPoints(pts);
     const mid = box.getCenter(new THREE.Vector3());
     const half = box.getSize(new THREE.Vector3()).multiplyScalar(0.5);
@@ -884,7 +932,7 @@ const buildFor = (s) =>
       falling.instanceMatrix.needsUpdate = true;
     };
     fall(0);
-    if (process.env.NODE_ENV !== 'production') console.info(`[Blossom3D] ${s.id}: ${branches.length} branches, ${items.flower.length} flowers, ${items.bud.length} buds, ${items.leaf.length} leaves, built in ${Math.round(performance.now() - t0)} ms`);
+    if (process.env.NODE_ENV !== 'production') console.info(`[Blossom3D] ${s.id}: ${branches.length} + ${filler.length} branches, ${items.flower.length} flowers, ${items.bud.length} buds, ${items.leaf.length} leaves, built in ${Math.round(performance.now() - t0)} ms`);
     return fall;
   });
 

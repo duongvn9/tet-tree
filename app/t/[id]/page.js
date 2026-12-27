@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import sql from '../../../lib/db';
 import { getSession } from '../../../lib/session';
 import { canRead, opensAt } from '../../../lib/privacy.mjs';
+import { asset } from '../../../lib/asset';
 import { BRAND } from '../../catalog';
 import Tree from './Tree';
 
@@ -13,7 +14,15 @@ const getTree = cache(async (id) => (await sql`SELECT t.id, t.name, t.style, t.s
 export async function generateMetadata({ params }) {
   const { id } = await params;
   const tree = await getTree(id);
-  return { title: tree ? `Cây của ${tree.name} · ${BRAND}` : 'Không tìm thấy cây' };
+  if (!tree) return { title: 'Không tìm thấy cây' };
+  return {
+    title: `Cây của ${tree.name} · ${BRAND}`,
+    openGraph: {
+      title: `Treo lời chúc cho ${tree.name} 🌸`,
+      description: `Viết lời chúc Tết, chọn một món rồi treo lên cây của ${tree.name}. Thư mở lúc giao thừa.`,
+      images: [asset(`/og/${tree.style}.jpg`)],
+    },
+  };
 }
 
 export default async function TreePage({ params, searchParams }) {

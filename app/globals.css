@@ -287,6 +287,8 @@ img.three3d { width: 120%; height: 110%; filter: drop-shadow(0 12px 24px rgba(0,
 .btn-light:hover { background: #f3f3f3; }
 .g-logo { width: 22px; height: 22px; flex: none; }
 .wiz-body.sign-in { flex: 0; margin-top: 12vh; gap: 18px; }
+.in-app { display: grid; gap: 10px; padding: 16px; border-radius: 16px; background: var(--pill); border: 1px solid var(--line); line-height: 1.5; }
+.in-app p { margin: 0; }
 .form-error { margin: 0; color: #ffb4b4; font-size: 14px; text-align: center; }
 .me-avatar { width: 56px; height: 56px; border-radius: 50%; }
 .me-avatar.sm { width: 24px; height: 24px; }

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { googleIdToken } from '../../lib/firebase';
 import { signIn } from '../actions';
+import LinkIcon from './LinkIcon';
 
 const G = (
   <svg viewBox="0 0 48 48" aria-hidden className="g-logo">
@@ -14,10 +15,12 @@ const G = (
 );
 
 // Signs in with Google, then refreshes (or goes to `next`) so server components see the new session.
-export default function GoogleSignIn({ next, label = 'Đăng nhập với Google', className = 'btn btn-light btn-block' }) {
+// inApp: opened inside a chat app (lib/inApp.mjs), so first show the way out; the button stays, in case the guess is wrong.
+export default function GoogleSignIn({ next, inApp, label = 'Đăng nhập với Google', className = 'btn btn-light btn-block' }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [copied, setCopied] = useState(false);
 
   const go = async () => {
     setBusy(true);
@@ -38,8 +41,24 @@ export default function GoogleSignIn({ next, label = 'Đăng nhập với Google
     }
   };
 
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(location.href);
+      setCopied(true);
+    } catch {
+      prompt('Copy link này:', location.href);
+    }
+  };
+
   return (
     <>
+      {inApp && (
+        <div className="in-app">
+          <p>Bạn đang mở trang trong một app chat, ở đây Google thường không cho đăng nhập.</p>
+          <p>Bấm nút <b>⋯</b> ở góc màn hình rồi chọn <b>Mở bằng trình duyệt</b>, hoặc copy link và dán vào Chrome, Safari.</p>
+          <button type="button" className="btn btn-red btn-block" onClick={copyLink}>{copied ? 'Đã copy, dán vào trình duyệt nhé' : 'Copy link'} <LinkIcon /></button>
+        </div>
+      )}
       <button type="button" className={className} onClick={go} disabled={busy}>
         {G} {busy ? 'Đang đăng nhập…' : label}
       </button>

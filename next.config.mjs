@@ -33,7 +33,9 @@ export default (phase) => ({
     if (phase === PHASE_DEVELOPMENT_SERVER) return []; // files get swapped in place while working
     const forever = [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }];
     return [
-      ...['chibi', 'game/assets', 'hangers', 'icons', 'music', 'pots', 'scenes', 'trees'].map((d) => ({ source: `/${d}/:path*`, headers: forever })),
+      ...['chibi', 'game/assets', 'hangers', 'icons', 'music', 'og', 'pots', 'scenes', 'trees'].map((d) => ({ source: `/${d}/:path*`, headers: forever })),
+      // A tree, its wishes and the lì xì photo (often a bank QR) are for people with the link, not for search results.
+      { source: '/t/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex' }] },
       // The game's pictures have no version in their address: kept a day, then refreshed behind the scenes.
       { source: '/game/sprites/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' }] },
     ];

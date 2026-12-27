@@ -29,6 +29,9 @@ CREATE TABLE IF NOT EXISTS wishes (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS wishes_tree_id_idx ON wishes(tree_id);
+-- Keyed hash of the sender's IP address (lib/session.js senderId), only to cap how many wishes one network sends in a row.
+ALTER TABLE wishes ADD COLUMN IF NOT EXISTS sender TEXT;
+CREATE INDEX IF NOT EXISTS wishes_sender_idx ON wishes(sender, created_at);
 -- The owner's lì xì photo (usually a bank QR), shrunk in the browser to ~100-300 KB. gift_at doubles as its cache version.
 ALTER TABLE trees ADD COLUMN IF NOT EXISTS gift      BYTEA;
 ALTER TABLE trees ADD COLUMN IF NOT EXISTS gift_type TEXT;

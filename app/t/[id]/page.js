@@ -42,7 +42,7 @@ export default async function TreePage({ params, searchParams }) {
     ornament: w.ornament,
     message: canRead(w, isOwner, tree.created_at) ? w.message : null,
   }));
-  // Owner with letters still locked: how long until giao thừa, by the server's clock, so the page can open them on the dot.
+  // How long until giao thừa, by the server's clock, so the page can count down and open the letters on the dot.
   const msLeft = opensAt(tree.created_at) - Date.now();
   return (
     <Tree
@@ -51,7 +51,8 @@ export default async function TreePage({ params, searchParams }) {
       gift={tree.show_gift ? tree.gift_at?.getTime() ?? null : null}
       wishes={wishes}
       isOwner={isOwner}
-      opensIn={isOwner && msLeft > 0 ? msLeft : null}
+      opensIn={msLeft > 0 ? msLeft : null}
+      festive={msLeft <= 0 && msLeft > -15 * 864e5} // until rằm tháng Giêng
       signedIn={!!me}
       initialView={view === '2d' ? '2d' : '3d'}
       sent={sent === '1'}

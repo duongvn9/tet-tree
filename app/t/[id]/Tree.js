@@ -9,6 +9,8 @@ import Hangers, { hangItems, knotsAround, knotsFor } from '../../components/Hang
 import Pencil from '../../components/Pencil';
 import LinkIcon from '../../components/LinkIcon';
 import Arrow from '../../components/Arrow';
+import Countdown from '../../components/Countdown';
+import Fireworks from '../../components/Fireworks';
 import { anchorsFor, toBox } from '../../components/Blossom3D';
 import { hangerIds } from '../../catalog';
 import { deleteWish, removeGift, setGift } from '../../actions';
@@ -46,7 +48,7 @@ async function shrinkImage(file, max = 1200) {
   return webp?.type === 'image/webp' ? webp : blob('image/jpeg', 0.85);
 }
 
-export default function Tree({ tree, giftOn, gift, wishes, isOwner, opensIn, signedIn, initialView, sent }) {
+export default function Tree({ tree, giftOn, gift, wishes, isOwner, opensIn, festive, signedIn, initialView, sent }) {
   const router = useRouter();
   const [view, setView] = useState(initialView);
   const [wanted, setPage] = useState(0);
@@ -55,6 +57,7 @@ export default function Tree({ tree, giftOn, gift, wishes, isOwner, opensIn, sig
   const [menu, setMenu] = useState(false);
   const [giftOpen, setGiftOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [fireworks, setFireworks] = useState(false);
   const fileRef = useRef(null);
   const [toast, setToast] = useState(sent ? 'Đã treo lời chúc lên cây! 🧧' : '');
   const drag = useRef({ active: false, moved: false, x: 0 });
@@ -91,17 +94,25 @@ export default function Tree({ tree, giftOn, gift, wishes, isOwner, opensIn, sig
     return () => removeEventListener('keydown', onKey);
   }, []);
 
-  // Giao thừa while the owner is on the page: fetch the letters again at 00:00, no reload needed.
+  // Giao thừa while the page is open: fetch it again at 00:00, no reload needed. The owner gets the letters, everyone `festive`.
   // Timers longer than ~24.8 days overflow, and nobody keeps a tab open that long.
   useEffect(() => {
     if (opensIn == null || opensIn > 2 ** 31 - 1) return;
     const t = setTimeout(() => {
       setOpen(null);
       router.refresh();
-      setToast('Giao thừa rồi! Thư đã mở, đọc ngay nhé 🎆');
+      setToast(isOwner ? 'Giao thừa rồi! Thư đã mở, đọc ngay nhé 🎆' : 'Chúc mừng năm mới! 🎆');
     }, opensIn + 500); // a hair after midnight; if the server still says no, it sends a new opensIn and this runs again
     return () => clearTimeout(t);
-  }, [opensIn, router]);
+  }, [opensIn, isOwner, router]);
+
+  // Fireworks at 00:00, or on the first visit after it: once per tree on each device.
+  useEffect(() => {
+    const seen = `fireworks-${tree.id}`;
+    if (!festive || localStorage.getItem(seen) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    localStorage.setItem(seen, '1');
+    setFireworks(true);
+  }, [festive, tree.id]);
 
   // Slow auto-turn in 3D, paused while dragging.
   useEffect(() => {
@@ -183,7 +194,17 @@ export default function Tree({ tree, giftOn, gift, wishes, isOwner, opensIn, sig
     setToast(res?.ok ? 'Đã xóa lời chúc.' : 'Chưa xóa được, thử lại nhé.');
   };
 
-  const shareLink = () => copy(`${location.origin}/t/${tree.id}`, 'Đã copy link! Gửi cho bạn bè nhé 💌');
+  const link = () => `${location.origin}/t/${tree.id}`;
+  const shareLink = () => copy(link(), 'Đã copy link! Gửi cho bạn bè nhé 💌');
+  // Phones: straight to the phone's own list of apps (Zalo, Messenger…). Computers, and apps without that list: copy.
+  const invite = async () => {
+    if (!navigator.share || !matchMedia('(pointer: coarse)').matches) return shareLink();
+    try {
+      await navigator.share({ title: `Cây của ${tree.name}`, url: link() });
+    } catch (e) {
+      if (e.name !== 'AbortError') shareLink(); // AbortError: they closed the list
+    }
+  };
 
   return (
     <div className="tree-page">
@@ -220,6 +241,8 @@ export default function Tree({ tree, giftOn, gift, wishes, isOwner, opensIn, sig
           <button aria-pressed={view === '2d'} onClick={() => switchView('2d')}>2D</button>
           <button aria-pressed={view === '3d'} onClick={() => switchView('3d')}>3D</button>
         </div>
+
+        {opensIn != null && <Countdown ms={opensIn} />}
 
         <div className={`stage v${view}`} onPointerDown={onPointerDown}>
           <TreeArt style={tree.style} rot={rot} flat={view === '2d'}>
@@ -273,7 +296,7 @@ export default function Tree({ tree, giftOn, gift, wishes, isOwner, opensIn, sig
           </span>
           <div className="actions">
             {isOwner ? (
-              <button className="btn btn-red" onClick={shareLink}>Mời bạn bè <LinkIcon /></button>
+              <button className="btn btn-red" onClick={invite}>Mời bạn bè <LinkIcon /></button>
             ) : (
               <>
                 <Link href={wishHref} className="btn btn-red">Gửi lời chúc <Arrow /></Link>
@@ -303,6 +326,8 @@ export default function Tree({ tree, giftOn, gift, wishes, isOwner, opensIn, sig
           </div>
         </div>
       )}
+
+      {fireworks && <Fireworks />}
 
       {toast && <div className="toast" role="status">{toast}</div>}
 

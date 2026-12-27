@@ -64,7 +64,7 @@ const FORMS = {
 export const BLOSSOM_STYLES = [
   {
     id: 'mai', seed: 50, form: 'bonsai', trunk: 0.72, // trunk radius x the form's: slimmer than mai trắng
-    petal: ['#ffb300', '#ffe14a'], rings: [[5, 1, 0.22]], shape: 'long', center: '#e07a12', stamens: [10, 0.34], anther: '#9a3f0c',
+    petal: ['#ffc400', '#fff03a'], rings: [[5, 1, 0.22]], shape: 'long', center: '#e07a12', stamens: [10, 0.34], anther: '#9a3f0c',
     calyx: '#6f8f2e', stalk: '#7d9b3a', stalkLen: 1.3, bud: ['#5f8f2a', '#9cc44a'], budShape: [0.3, 0.3, 0.62], budStalk: 1.8,
     leaf: ['#7a3f1c', '#a88a3a'], cluster: [2, 4], budShare: 0.3, leafShare: 0.07, size: 0.017, density: 1,
     bark: ['#6e5c4b', '#3a3029'], lichen: '#7f8757',
@@ -205,16 +205,64 @@ function growSkeleton(THREE, rand, F) {
     }
     b.curve.needsUpdate = true; // drop cached arc lengths
   }
-  return branches;
+
+  // Fill holes in the crown: spread spots evenly over three domes, the last at its surface, and while one is further
+  // than HOLE from any flowering wood, grow a bough to it from the wood nearest by.
+  // Last, on its own rng and returned apart: the wood above places anchors.json, so it must stay exactly as it was.
+  const HOLE = 0.2; // in crown half-widths
+  const own = branches.length;
+  rand = rng(own);
+  const v = new THREE.Vector3();
+  const flowering = (b) => b.level >= F.flowerFrom;
+  const box = new THREE.Box3().setFromPoints(branches.filter(flowering).flatMap((b) => b.curve.points));
+  const mid = box.getCenter(new THREE.Vector3());
+  const half = box.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+  const spots = [0.5, 0.75, 0.97].flatMap((dome) => Array.from({ length: 120 }, (_, i) => {
+    const y = 1 - (1.25 * (i + 0.5)) / 120; // 1 = straight up .. -0.25: the underside stays open
+    const r = Math.sqrt(1 - y * y);
+    return new THREE.Vector3(Math.sin(i * 2.4) * r, y, Math.cos(i * 2.4) * r).multiplyScalar(dome);
+  }));
+  const gap = spots.map(() => Infinity); // squared distance to the nearest flowering wood
+  const cover = (b) => flowering(b) && b.curve.points.forEach((p) => {
+    v.copy(p).sub(mid).divide(half);
+    spots.forEach((spot, i) => { gap[i] = Math.min(gap[i], spot.distanceToSquared(v)); });
+  });
+  branches.forEach(cover);
+  for (let worst; (worst = Math.max(...gap)) > HOLE ** 2;) {
+    const at = gap.indexOf(worst);
+    gap[at] = 0; // one try each
+    const goal = spots[at].clone().multiply(half).add(mid);
+    let best = { cost: Infinity };
+    for (const b of branches) {
+      if (b.level === 0 || b.level === F.levels) continue;
+      b.curve.points.forEach((p, i, all) => {
+        const d = v.copy(goal).sub(p).length();
+        if (i === 0 || d < 0.3 * half.y) return;
+        const turn = v.angleTo(new THREE.Vector3().subVectors(p, all[i - 1])); // a side shoot, not a hairpin
+        const cost = d * (1 + turn);
+        if (cost < best.cost) best = { cost, d, p, r: b.r0 + ((b.r1 - b.r0) * i) / (all.length - 1) };
+      });
+    }
+    const from = branches.length;
+    // Three generations of shoots, each about 3/4 of the last, reach 2.3 x the first one's length.
+    grow(best.p.clone(), goal.clone().sub(best.p).normalize(), best.d / 2.3, Math.min(0.009, best.r * 0.75), F.levels - 2, spots[at].y > 0.2);
+    branches.slice(from).forEach(cover);
+  }
+  return [branches.slice(0, own), branches.slice(own)];
 }
 
 // Tube with radius tapering r0 → r1 times k (TubeGeometry is constant-radius; its ring i is centred on getPointAt(i / segs)).
 function taperedTube(THREE, b, rand, s, k, flare = 0) {
-  const segs = Math.max(4, Math.round(b.curve.getLength() * 40));
+  const len = b.curve.getLength();
+  const segs = Math.max(4, Math.round(len * 40));
   const radial = b.level === 0 ? 20 : b.level === 1 ? 10 : b.level < 4 ? 5 : 3;
   const ridges = b.level === 0 ? 9 : 5;
   const g = new THREE.TubeGeometry(b.curve, segs, 1, radial, false);
   const pos = g.attributes.position;
+  const uv = g.attributes.uv;
+  // Bark tiles keep one size on thick and thin wood; a whole number of them goes round, so the seam matches.
+  const around = Math.max(1, Math.round((b.r0 * Math.PI * 2) / BARK_TILE));
+  const along = len / k / BARK_TILE;
   const col = new Float32Array(pos.count * 3);
   const bark = s.bark.map((c) => new THREE.Color(c));
   const lichen = new THREE.Color(s.lichen);
@@ -234,25 +282,87 @@ function taperedTube(THREE, b, rand, s, k, flare = 0) {
       const bump = b.level < 2 ? 1 + (0.07 + 0.16 * (1 - t) ** 4 * flare) * groove + buttress + 0.06 * (rand() - 0.5) : 1;
       v.fromBufferAttribute(pos, idx).sub(P).multiplyScalar(r * bump).add(P);
       pos.setXYZ(idx, v.x, v.y, v.z);
-      c.copy(bark[0]).lerp(bark[1], rand()).multiplyScalar((0.8 + 0.4 * rand()) * (1 + 0.18 * groove)); // grooves darker
-      if (b.level < 2 && rand() < 0.14) c.lerp(lichen, 0.7);
+      c.copy(bark[0]).lerp(bark[1], 0.2 + 0.5 * rand()).multiplyScalar((1.5 + 0.4 * rand()) * (1 + 0.25 * groove)); // grooves darker; over 1 as the bark map darkens
+      if (b.level < 2 && rand() < 0.14) c.lerp(lichen, 0.4);
       c.toArray(col, idx * 3);
+      uv.setXY(idx, (j / radial) * around, t * along);
     }
+    // The last vertex of a ring is the first one again: same spot and colour, or the seam opens up.
+    const first = i * (radial + 1);
+    pos.setXYZ(first + radial, pos.getX(first), pos.getY(first), pos.getZ(first));
+    col.copyWithin((first + radial) * 3, first * 3, first * 3 + 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.computeVertexNormals();
-  return g.toNonIndexed();
+  const nor = g.attributes.normal;
+  for (let first = 0; first < nor.count; first += radial + 1) {
+    v.fromBufferAttribute(nor, first).add(P.fromBufferAttribute(nor, first + radial)).normalize();
+    nor.setXYZ(first, v.x, v.y, v.z);
+    nor.setXYZ(first + radial, v.x, v.y, v.z);
+  }
+  return g;
 }
 
-// Petal outline in the XY plane, base at the origin, tip at (0, 1). round = đào (notched tip), long = mai.
-function petalShape(THREE, shape) {
+// Cracked bark in light greys, multiplied over the wood's own colour; also its bump map. Tiles in both directions.
+const BARK_TILE = 0.1; // world units
+function barkTexture(THREE, rand) {
+  const N = 512;
+  const c = Object.assign(document.createElement('canvas'), { width: N, height: N });
+  const g = c.getContext('2d');
+  g.fillStyle = '#cfcac3';
+  g.fillRect(0, 0, N, N);
+  g.lineCap = 'round';
+  const tiled = (draw) => {
+    for (const x of [-N, 0, N]) for (const y of [-N, 0, N]) {
+      g.setTransform(1, 0, 0, 1, x, y);
+      draw();
+    }
+  };
+  for (let i = 0; i < 420; i++) {
+    const [x, y, l, w, a, b] = [rand() * N, rand() * N, 20 + rand() * 110, 1 + rand() * 7, (rand() - 0.5) * 50, (rand() - 0.5) * 50];
+    const crack = i > 160; // light plates first, dark cracks over them
+    g.strokeStyle = crack ? `rgba(38,28,20,${0.15 + 0.45 * rand()})` : `rgba(255,250,240,${0.1 + 0.3 * rand()})`;
+    g.lineWidth = crack ? w : w * 3;
+    tiled(() => {
+      g.beginPath();
+      g.moveTo(x, y);
+      g.bezierCurveTo(x + a, y + l / 3, x + b, y + (l * 2) / 3, x + (a + b) / 3, y + l);
+      g.stroke();
+    });
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+// A petal or leaf: a small curved sheet from the origin to (0, 1) facing +z, each row a left edge, midrib and right edge,
+// so light rolls over it instead of hitting one flat face. The right edge is a bezier with controls x1,y1 x2,y2 and end x3,1
+// sampled at ts; tip is the midrib's own end, lift(x, y) the height.
+function blade(THREE, ts, [x1, y1, x2, y2, x3], tip, lift) {
+  const bez = (t, a, b, c) => 3 * (1 - t) ** 2 * t * a + 3 * (1 - t) * t * t * b + t ** 3 * c;
+  const pos = [0, 0, 0];
+  const index = [];
+  ts.forEach((t, i) => {
+    const x = bez(t, x1, x2, x3);
+    const y = bez(t, y1, y2, 1);
+    for (const [px, py] of [[-x, y], [0, t === 1 ? tip : y], [x, y]]) pos.push(px, py, lift(px, py));
+    const a = i * 3 + 1;
+    if (i === 0) index.push(0, a + 1, a, 0, a + 2, a + 1);
+    else for (const l of [a, a + 1]) index.push(l - 3, l - 2, l + 1, l - 3, l + 1, l);
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
+// round = đào (wide, notched tip), long = mai.
+function petalGeometry(THREE, shape, cup, ts) {
   const w = shape === 'round' ? 0.6 : 0.36;
-  const p = new THREE.Shape();
-  p.moveTo(0, 0);
-  p.bezierCurveTo(w * 0.7, 0.12, w * 1.15, 0.75, 0.14, 1);
-  p.quadraticCurveTo(0, shape === 'round' ? 0.92 : 1.05, -0.14, 1);
-  p.bezierCurveTo(-w * 1.15, 0.75, -w * 0.7, 0.12, 0, 0);
-  return p;
+  return blade(THREE, ts, [w * 0.7, 0.12, w * 1.15, 0.75, 0.14], shape === 'round' ? 0.92 : 1.05, (x, y) => cup * y * y + 0.7 * x * x);
 }
 
 const paint = (THREE, g, fn) => {
@@ -265,8 +375,8 @@ const paint = (THREE, g, fn) => {
 };
 const solid = (THREE, g, color) => {
   const c = new THREE.Color(color);
-  paint(THREE, g, () => c);
-  return g.index ? g.toNonIndexed() : g;
+  g.deleteAttribute('uv'); // merged parts need the same attributes, and petals have none
+  return paint(THREE, g, () => c);
 };
 
 // Stalk (and calyx) behind a head facing +z; the merged part is shifted so the stalk base is at the origin.
@@ -276,25 +386,25 @@ function onStalk(THREE, s, parts, len, merge) {
   return merge(parts).translate(0, 0, len + 0.2);
 }
 
-function flowerGeometry(THREE, s, rand, merge) {
+// tilt: how far the petals stand up from flat, in radians.
+function flowerGeometry(THREE, s, rand, merge, tilt) {
   const parts = [];
   const base = new THREE.Color(s.petal[0]);
   const tip = new THREE.Color(s.petal[1]);
   const c = new THREE.Color();
   s.rings.forEach(([n, size, cup], ri) => {
     for (let i = 0; i < n; i++) {
-      const g = new THREE.ShapeGeometry(petalShape(THREE, s.shape), 5);
-      paint(THREE, g, (v) => c.copy(base).lerp(tip, Math.min(1, Math.max(0, v.y) ** 0.6 * 1.1)));
-      const pos = g.attributes.position;
-      for (let k = 0; k < pos.count; k++) pos.setZ(k, cup * pos.getY(k) ** 2);
-      g.rotateY((rand() - 0.5) * 0.4) // slight twist
+      const g = petalGeometry(THREE, s.shape, cup, ri ? [0.5, 0.8, 1] : [0.35, 0.6, 0.82, 1]);
+      paint(THREE, g, (v) => c.copy(base).lerp(tip, Math.min(1, Math.max(0, v.y) ** 0.6 * 1.1)).multiplyScalar(v.x ? 1 : 0.9)); // darker midrib
+      g.rotateY((rand() - 0.5) * 0.5) // slight twist
+        .rotateX(tilt + (rand() - 0.5) * 0.35)
         .translate(0, 0.05, ri * 0.05)
         .scale(size, size, size)
-        .rotateZ((i / n) * Math.PI * 2 + (ri * Math.PI) / n + (rand() - 0.5) * 0.15);
-      parts.push(g.toNonIndexed());
+        .rotateZ((i / n) * Math.PI * 2 + (ri * Math.PI) / n + (rand() - 0.5) * 0.2);
+      parts.push(g);
     }
   });
-  parts.push(solid(THREE, new THREE.CircleGeometry(0.13, 8).translate(0, 0, 0.06 + s.rings.length * 0.04), s.center));
+  parts.push(solid(THREE, new THREE.CircleGeometry(0.13, 6).translate(0, 0, 0.06 + s.rings.length * 0.04), s.center));
   // Stamens: thin triangles fanning out of the centre, each tipped with an anther.
   const [n, len] = s.stamens;
   const pos = [];
@@ -307,12 +417,12 @@ function flowerGeometry(THREE, s, rand, merge) {
     const sx = -Math.sin(a) * 0.016;
     const sy = Math.cos(a) * 0.016;
     pos.push(sx, sy, z0, -sx, -sy, z0, ...tip3);
-    parts.push(solid(THREE, new THREE.TetrahedronGeometry(0.028).translate(...tip3), s.anther));
+    parts.push(solid(THREE, new THREE.PlaneGeometry(0.055, 0.055).translate(...tip3), s.anther));
   }
   const st = new THREE.BufferGeometry();
   st.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   st.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 2 ? 1 : 0)), 3));
-  st.setAttribute('uv', new THREE.Float32BufferAttribute(new Array((pos.length / 3) * 2).fill(0), 2));
+  st.setIndex([...Array(pos.length / 3).keys()]);
   parts.push(solid(THREE, st, s.center));
   return onStalk(THREE, s, parts, s.stalkLen, merge);
 }
@@ -322,23 +432,39 @@ function budGeometry(THREE, s, merge) {
   const a = new THREE.Color(s.bud[0]);
   const b = new THREE.Color(s.bud[1]);
   const c = new THREE.Color();
-  const head = paint(THREE, new THREE.SphereGeometry(1, 8, 6).scale(x, y, z).translate(0, 0, z * 0.85), (v) => c.copy(a).lerp(b, Math.max(0, v.z / (z * 1.7)))).toNonIndexed();
+  const head = new THREE.SphereGeometry(1, 7, 6).rotateX(Math.PI / 2);
+  const pos = head.attributes.position;
+  for (let k = 0; k < pos.count; k++) { // drawn out to a point at the front
+    const thin = 1 - 0.55 * Math.max(0, pos.getZ(k));
+    pos.setXY(k, pos.getX(k) * thin, pos.getY(k) * thin);
+  }
+  head.computeVertexNormals();
+  head.scale(x, y, z).translate(0, 0, z * 0.85).deleteAttribute('uv');
+  paint(THREE, head, (v) => c.copy(a).lerp(b, Math.max(0, v.z / (z * 1.7))));
   return onStalk(THREE, s, [head], s.budStalk, merge);
 }
 
 function leafGeometry(THREE, s) {
-  const p = new THREE.Shape();
-  p.moveTo(0, 0);
-  p.quadraticCurveTo(0.32, 0.4, 0, 1);
-  p.quadraticCurveTo(-0.32, 0.4, 0, 0);
-  const g = new THREE.ShapeGeometry(p, 4);
   const a = new THREE.Color(s.leaf[0]);
   const b = new THREE.Color(s.leaf[1]);
   const c = new THREE.Color();
-  paint(THREE, g, (v) => c.copy(a).lerp(b, v.y));
-  const pos = g.attributes.position;
-  for (let k = 0; k < pos.count; k++) pos.setZ(k, 0.2 * pos.getY(k) ** 2);
-  return g;
+  // Folded along the midrib, tip curling over.
+  const g = blade(THREE, [0.25, 0.5, 0.75, 1], [0.22, 0.2, 0.2, 0.6, 0], 1, (x, y) => 0.5 * Math.abs(x) - 0.3 * y * y);
+  return paint(THREE, g, (v) => c.copy(a).lerp(b, v.y).multiplyScalar(v.x ? 1 : 1.2)); // light midrib
+}
+
+// Petals and leaves are thin, so the sun also shines through them; three.js lights only the side facing it, which turned
+// every flower facing away a muddy brown.
+function thinMaterial(THREE) {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  mat.onBeforeCompile = (shader) => {
+    const lambert = THREE.ShaderChunk.lights_lambert_pars_fragment.replace(
+      'saturate( dot( geometryNormal, directLight.direction ) )',
+      'max( 0.75 * dot( geometryNormal, directLight.direction ) + 0.25, -0.7 * dot( geometryNormal, directLight.direction ) )',
+    );
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_lambert_pars_fragment>', lambert);
+  };
+  return mat;
 }
 
 // Soil with moss patches.
@@ -614,12 +740,14 @@ function buildPot(THREE, group, P, env, rand) {
   });
   const pot = new THREE.Mesh(geo, mat);
   pot.position.y = FLOOR;
+  pot.castShadow = pot.receiveShadow = true;
   group.add(pot);
   const soilY = FLOOR + P.h * 0.92;
   const soilR = P.r * 0.86;
   const soil = new THREE.Mesh(new THREE.CircleGeometry(soilR, hex ? 6 : 48), new THREE.MeshStandardMaterial({ map: soilTexture(THREE, rand), roughness: 1 }));
   soil.rotation.x = -Math.PI / 2;
   soil.position.y = soilY;
+  soil.receiveShadow = true;
   group.add(soil);
   return { soilY, soilR };
 }
@@ -633,7 +761,7 @@ const buildFor = (s) =>
     const F = s.trunk ? { ...FORMS[s.form], trunk: { ...FORMS[s.form].trunk, r: FORMS[s.form].trunk.r * s.trunk } } : FORMS[s.form];
     const P = POTS[TREE_STYLES.find((t) => t.id === s.id)?.pot ?? 'da'];
     const { soilY, soilR } = buildPot(THREE, pivot, P, env, rand);
-    const branches = growSkeleton(THREE, rand, F);
+    const [branches, filler] = growSkeleton(THREE, rand, F);
 
     // Fit the crown into the frame; the trunk base sits in the pot centre (growSkeleton centred the crown over it).
     const tips = branches.filter((b) => b.level === F.levels).map((b) => b.curve.points.at(-1));
@@ -667,15 +795,21 @@ const buildFor = (s) =>
       ];
       wood.push(taperedTube(THREE, { curve: new THREE.CatmullRomCurve3(pts), r0: 0.016 + 0.008 * rand(), r1: 0.004, level: 1 }, rand, s, 1 / S));
     }
-    tree.add(new THREE.Mesh(mergeGeometries(wood), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })));
+    // Bark and filler boughs take their own rng: rand's order places the flowers, and so anchors.json.
+    const rand2 = rng(s.seed);
+    for (const b of filler) wood.push(taperedTube(THREE, b, rand2, s, 1 / S));
+    const barkMap = barkTexture(THREE, rand2);
+    const woodMesh = new THREE.Mesh(mergeGeometries(wood), new THREE.MeshStandardMaterial({ vertexColors: true, map: barkMap, bumpMap: barkMap, bumpScale: 4, roughness: 0.9 }));
+    woodMesh.castShadow = woodMesh.receiveShadow = true;
+    tree.add(woodMesh);
 
     // Flowers, buds and leaves in clusters at nodes along the outer branches, facing out from the twig, the crown and up.
     const items = { flower: [], bud: [], leaf: [] };
     const up = new THREE.Vector3(0, 1, 0);
     const out = new THREE.Vector3();
     const dir = new THREE.Vector3();
-    for (const b of branches) {
-      if (b.level < F.flowerFrom) continue;
+    const dress = (rand) => (b) => {
+      if (b.level < F.flowerFrom) return;
       const nodes = Math.max(1, Math.round(((b.curve.getLength() * S) / F.node) * s.density));
       for (let i = 0; i < nodes; i++) {
         const t = Math.min(1, (i + 0.5 + (rand() - 0.5) * 0.6) / nodes);
@@ -692,35 +826,50 @@ const buildFor = (s) =>
           items[kind].push({ p, n: dir.clone(), roll: rand() * Math.PI * 2, s: 0.8 + 0.4 * rand() });
         }
       }
-    }
+    };
+    branches.forEach(dress(rand));
+    const world = (it) => it.p.clone().multiplyScalar(S).add(tree.position);
+    const pts = items.flower.map(world); // before the filler's, so ornaments keep their spots
+    filler.forEach(dress(rand2));
+    const box = new THREE.Box3().setFromPoints(pts);
+    const mid = box.getCenter(new THREE.Vector3());
+    const half = box.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+    // How far out in the crown a spot is: 0 = centre, about 1 = surface.
+    const reach = (p) => Math.hypot((p.x - mid.x) / half.x, (p.y - mid.y) / half.y, (p.z - mid.z) / half.z);
+
     const zAxis = new THREE.Vector3(0, 0, 1);
     const q = new THREE.Quaternion();
     const roll = new THREE.Quaternion();
     const m = new THREE.Matrix4();
     const sc = new THREE.Vector3();
     const tint = new THREE.Color();
-    const instanced = (geo, mat, list, size) => {
-      const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+    const deep = new THREE.Color(s.petal[0]);
+    const thin = thinMaterial(THREE);
+    const instanced = (geo, list, size) => {
+      const mesh = new THREE.InstancedMesh(geo, thin, list.length);
       list.forEach((it, i) => {
         q.setFromUnitVectors(zAxis, it.n).multiply(roll.setFromAxisAngle(zAxis, it.roll));
         mesh.setMatrixAt(i, m.compose(it.p, q, sc.setScalar((size * it.s) / S)));
-        mesh.setColorAt(i, tint.setScalar(0.86 + 0.14 * rand()));
+        // Less light reaches the inside of the crown: darker there, and deeper in colour from bouncing between petals.
+        const inside = 1 - THREE.MathUtils.smoothstep(reach(world(it)), 0.3, 0.95);
+        mesh.setColorAt(i, tint.setScalar(1).lerp(deep, 0.35 * inside + 0.2 * rand() ** 2).multiplyScalar((0.9 + 0.1 * rand()) * (1 - 0.35 * inside)));
       });
+      mesh.receiveShadow = true;
       tree.add(mesh);
+      return mesh;
     };
-    const petalMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.6, emissive: s.petal[1], emissiveIntensity: 0.12 });
-    const plainMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.55 });
-    instanced(flowerGeometry(THREE, s, rand, mergeGeometries), petalMat, items.flower, s.size);
-    instanced(budGeometry(THREE, s, mergeGeometries), plainMat, items.bud, s.size * 0.8);
-    instanced(leafGeometry(THREE, s).rotateX(Math.PI / 2), plainMat, items.leaf, s.size * 1.7);
+    // Flowers at different stages: most open flat, one in five half open, one in five bent back.
+    [0.75, -0.2, 0.05].forEach((tilt, k) => instanced(flowerGeometry(THREE, s, rand, mergeGeometries, tilt), items.flower.filter((_, i) => Math.min(i % 5, 2) === k), s.size));
+    instanced(budGeometry(THREE, s, mergeGeometries), items.bud, s.size * 0.8);
+    instanced(leafGeometry(THREE, s).rotateX(Math.PI / 2), items.leaf, s.size * 1.7);
+    // Each flower casts its shadow as one plain disc, a few triangles instead of over a hundred. Layer 1: seen by the sun only (Three3D).
+    const discs = instanced(new THREE.CircleGeometry(0.8, 5).translate(0, 0, s.stalkLen + 0.2), items.flower, s.size);
+    discs.castShadow = true;
+    discs.layers.set(1);
 
     // Hanging spots for wish ornaments (pivot space, world units): flowers on the outside of the crown, picked farthest-first
     // so any first N are spread over the whole crown.
-    const pts = items.flower.map((it) => it.p.clone().multiplyScalar(S).add(tree.position));
-    const box = new THREE.Box3().setFromPoints(pts);
-    const mid = box.getCenter(new THREE.Vector3());
-    const half = box.getSize(new THREE.Vector3()).multiplyScalar(0.5);
-    const outer = pts.filter((p) => Math.hypot((p.x - mid.x) / half.x, (p.y - mid.y) / half.y, (p.z - mid.z) / half.z) > 0.55);
+    const outer = pts.filter((p) => reach(p) > 0.55);
     const near = new Float32Array(outer.length).fill(Infinity);
     let cur = outer.reduce((best, p, i) => (p.y > outer[best].y ? i : best), 0);
     const spots = [];
@@ -743,9 +892,10 @@ const buildFor = (s) =>
     fixed.add(contactShadow(THREE, 0.75, FLOOR - 0.002));
 
     // Petals: a few lying on the soil, more drifting down from the crown and recycled at the floor (in `fixed`, so dragging does not fling them).
-    const petal = new THREE.ShapeGeometry(petalShape(THREE, s.shape), 4).translate(0, -0.5, 0);
+    const petal = petalGeometry(THREE, s.shape, 0.3, [0.4, 0.75, 1]).translate(0, -0.5, 0);
     paint(THREE, petal, () => new THREE.Color(s.petal[1]).lerp(new THREE.Color(s.petal[0]), 0.45));
-    const fallen = new THREE.InstancedMesh(petal, petalMat, 30);
+    const fallen = new THREE.InstancedMesh(petal, thin, 30);
+    fallen.receiveShadow = true;
     for (let i = 0; i < 30; i++) {
       const a = rand() * Math.PI * 2;
       const rr = soilR * Math.sqrt(rand()) * 0.92;
@@ -755,7 +905,7 @@ const buildFor = (s) =>
     pivot.add(fallen);
 
     const FALL = 36;
-    const falling = new THREE.InstancedMesh(petal, petalMat, FALL);
+    const falling = new THREE.InstancedMesh(petal, thin, FALL);
     const drift = Array.from({ length: FALL }, () => ({
       x: (rand() - 0.5) * 0.8, z: (rand() - 0.5) * 0.5, y: FLOOR + rand() * (CROWN_TOP - FLOOR),
       vy: 0.035 + 0.03 * rand(), sway: 0.02 + 0.03 * rand(), f: 0.8 + rand(), ph: rand() * 6.3, spin: 1 + 2 * rand(),
@@ -782,7 +932,7 @@ const buildFor = (s) =>
       falling.instanceMatrix.needsUpdate = true;
     };
     fall(0);
-    if (process.env.NODE_ENV !== 'production') console.info(`[Blossom3D] ${s.id}: ${branches.length} branches, ${items.flower.length} flowers, ${items.bud.length} buds, ${items.leaf.length} leaves, built in ${Math.round(performance.now() - t0)} ms`);
+    if (process.env.NODE_ENV !== 'production') console.info(`[Blossom3D] ${s.id}: ${branches.length} + ${filler.length} branches, ${items.flower.length} flowers, ${items.bud.length} buds, ${items.leaf.length} leaves, built in ${Math.round(performance.now() - t0)} ms`);
     return fall;
   });
 

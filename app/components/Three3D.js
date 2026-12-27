@@ -19,6 +19,7 @@ export default function Three3D({ rot, build, onReady }) {
     let pivot;
     let fixed;
     let env;
+    let sun;
     let ro;
     let io;
     let disposed = false;
@@ -54,11 +55,24 @@ export default function Three3D({ rot, build, onReady }) {
       const el = box.current;
       el.appendChild(renderer.domElement);
 
+      // Rolls bright spots off instead of clipping them, so sunlit petals keep their shading.
+      renderer.toneMapping = THREE.NeutralToneMapping;
+      renderer.shadowMap.enabled = true;
       const scene = new THREE.Scene();
-      scene.add(new THREE.HemisphereLight(0xfff6ea, 0x8a6a52, 2.4));
-      const sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
-      sun.position.set(2, 4, 5);
-      scene.add(sun);
+      scene.add(new THREE.HemisphereLight(0xfffaf2, 0xa8876a, 2.7));
+      sun = new THREE.DirectionalLight(0xfff8e8, 3.2);
+      sun.position.set(2.4, 4, 3);
+      sun.target.position.set(0, 0.55, 0);
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(1024, 1024);
+      sun.shadow.radius = 2;
+      sun.shadow.intensity = 0.8; // petals let some light through
+      sun.shadow.bias = -0.006; // about half a flower, so a flower does not shade itself
+      Object.assign(sun.shadow.camera, { left: -0.75, right: 0.75, top: 0.75, bottom: -0.75, near: 4, far: 6.2 });
+      sun.shadow.camera.layers.enable(1); // shadow-only stand-ins (Blossom3D)
+      sun.shadow.autoUpdate = false; // only the tree casts shadows, so they change only when it turns (frame)
+      sun.shadow.needsUpdate = true;
+      scene.add(sun, sun.target);
       scene.add(pivot, fixed);
 
       // Narrow fov from far away: little perspective, so the near side of the tree's hem stays in frame
@@ -85,7 +99,9 @@ export default function Three3D({ rot, build, onReady }) {
       const start = performance.now();
       const frame = (t) => {
         // Follow the page's rotation when given (tree page), otherwise spin slowly on its own (previews).
-        pivot.rotation.y = rotRef.current ?? (still ? 0 : (t - start) * 0.0004);
+        const turn = rotRef.current ?? (still ? 0 : (t - start) * 0.0004);
+        if (turn !== pivot.rotation.y) sun.shadow.needsUpdate = true;
+        pivot.rotation.y = turn;
         if (!still) tick?.(t);
         renderer.render(scene, camera);
       };
@@ -102,6 +118,7 @@ export default function Three3D({ rot, build, onReady }) {
       io?.disconnect();
       free();
       env?.dispose();
+      sun?.dispose(); // its shadow map
       renderer?.dispose();
       renderer?.domElement.remove();
     };

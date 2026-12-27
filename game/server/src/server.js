@@ -29,12 +29,18 @@ export function createServer({ port = 0, botDelayMs = 900, faceMs, pokerTurnMs, 
     if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Origin': clientOrigin === true ? '*' : clientOrigin, 'Access-Control-Allow-Methods': 'GET,POST' }); res.end(); return; }
     if (req.method === 'GET' && url.pathname === '/healthz') return json(res, 200, { ok: true, rooms: rooms.size });
     if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { ok: true }); // health check của Render
+    if (req.method === 'GET' && url.pathname === '/api/rooms') {
+      const listed = [...rooms.values()].filter((room) => room.listed).map((room) => ({
+        id: room.id, gameType: room.gameType ?? 'phom', host: room.bySeat(room.host).name, players: room.members.length,
+      }));
+      return json(res, 200, { rooms: listed });
+    }
     if (req.method === 'POST' && url.pathname === '/api/rooms') {
       const gameType = url.searchParams.get('gameType') ?? 'phom';
       if (gameType !== 'phom' && gameType !== 'poker') return json(res, 400, { error: 'unknown game type' });
       if (rooms.size >= MAX_ROOMS) return json(res, 503, { error: 'Too many rooms right now' });
       const id = newId(rooms);
-      rooms.set(id, makeRoom(id, gameType));
+      rooms.set(id, makeRoom(id, gameType, url.searchParams.get('public') === '1'));
       return json(res, 201, { id, link: `/room/${id}`, ...(gameType === 'poker' && { gameType }) });
     }
     const m = /^\/api\/rooms\/([a-z0-9]+)$/.exec(url.pathname);
@@ -56,9 +62,9 @@ export function createServer({ port = 0, botDelayMs = 900, faceMs, pokerTurnMs, 
       io.to(socket).emit('state', room.view(seat ?? -1));
     }
   }
-  function makeRoom(id, gameType) {
+  function makeRoom(id, gameType, isPublic) {
     const RoomClass = gameType === 'poker' ? PokerRoom : Room;
-    return new RoomClass(id, { botDelayMs, faceMs, pokerTurnMs, onChange: broadcast,
+    return new RoomClass(id, { isPublic, botDelayMs, faceMs, pokerTurnMs, onChange: broadcast,
       onEmote: (room, event) => io.to(room.id).emit('emote', event) });
   }
 

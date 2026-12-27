@@ -144,7 +144,8 @@ function labeledRows(lines, lane, cardW) {
 
 // Điểm trên viền hình vuông bo góc, đi theo kim đồng hồ từ giữa cạnh trên; `t` từ 0 đến 1 là đúng một vòng.
 const RING_POINTS = 120;
-function ringPoint(half, r, t) {
+export function ringPoint(half, radius, t) {
+  const r = Math.min(radius, half); // khung nhỏ hơn góc bo (điện thoại nằm ngang) thì viền thành hình tròn
   const side = 2 * (half - r); const arc = (Math.PI * r) / 2;
   let d = t * 4 * (side + arc) + side / 2; // tính từ đầu cạnh trên
   const turn = Math.floor(d / (side + arc)); d -= turn * (side + arc);

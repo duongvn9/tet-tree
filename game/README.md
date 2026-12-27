@@ -2,6 +2,8 @@
 
 Chọn **Phỏm / Tá Lả** hoặc **Poker (Texas Hold’em)** để tạo phòng. Cả hai dùng chung mã và link phòng, bộ bài, bàn chibi và menu emo. Lối vào **Chơi bài** ở trang chủ Next.js dùng `NEXT_PUBLIC_GAME_URL`.
 
+Khi tạo phòng, chọn **Riêng tư** (có mã hoặc link mới vào được) hoặc **Công khai** (hiện ở danh sách trên trang chủ khi đang chờ người và còn ghế).
+
 - `shared/`: bộ bài chung, luật Phỏm và luật Poker, bot Phỏm, luật vẽ mặt.
 - `server/`: server phòng Socket.IO (cổng 3001, đổi bằng `PORT`).
 - `client/`: Vite + PixiJS, bàn chơi, nhân vật chibi, emo và vẽ mặt người bét ở Phỏm.

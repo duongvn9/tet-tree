@@ -294,6 +294,7 @@ img.three3d { width: 120%; height: 110%; filter: drop-shadow(0 12px 24px rgba(0,
 .wiz-body.sign-in { flex: 0; margin-top: 12vh; gap: 18px; }
 .in-app { display: grid; gap: 10px; padding: 16px; border-radius: 16px; background: var(--pill); border: 1px solid var(--line); line-height: 1.5; }
 .in-app p { margin: 0; }
+.link-box { width: 100%; height: 48px; padding: 0 12px; border-radius: 12px; border: 1px solid rgba(232, 194, 122, 0.6); background: rgba(0, 0, 0, 0.3); color: var(--text); font: inherit; font-size: 16px; text-align: center; }
 .form-error { margin: 0; color: #ffb4b4; font-size: 14px; text-align: center; }
 .me-avatar { width: 56px; height: 56px; border-radius: 50%; }
 .me-avatar.sm { width: 24px; height: 24px; }

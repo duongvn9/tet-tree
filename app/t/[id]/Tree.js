@@ -8,6 +8,7 @@ import Icon from '../../components/Icon';
 import Hangers, { hangItems, knotsAround, knotsFor } from '../../components/Hangers';
 import Pencil from '../../components/Pencil';
 import LinkIcon from '../../components/LinkIcon';
+import LinkBox from '../../components/LinkBox';
 import Arrow from '../../components/Arrow';
 import Countdown from '../../components/Countdown';
 import Fireworks from '../../components/Fireworks';
@@ -55,6 +56,7 @@ export default function Tree({ tree, giftOn, gift, wishes, isOwner, opensIn, fes
   const [rot, setRot] = useState(0);
   const [open, setOpen] = useState(null);
   const [menu, setMenu] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
   const [giftOpen, setGiftOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [fireworks, setFireworks] = useState(false);
@@ -154,15 +156,6 @@ export default function Tree({ tree, giftOn, gift, wishes, isOwner, opensIn, fes
     history.replaceState(null, '', v === '2d' ? '?view=2d' : location.pathname);
   };
 
-  const copy = async (text, msg) => {
-    setMenu(false);
-    try {
-      await navigator.clipboard.writeText(text);
-      setToast(msg);
-    } catch {
-      prompt('Copy link này:', text);
-    }
-  };
   const giftUrl = `/t/${tree.id}/lixi?v=${gift}`;
   const uploadGift = async (e) => {
     const file = e.target.files[0];
@@ -195,7 +188,15 @@ export default function Tree({ tree, giftOn, gift, wishes, isOwner, opensIn, fes
   };
 
   const link = () => `${location.origin}/t/${tree.id}`;
-  const shareLink = () => copy(link(), 'Đã copy link! Gửi cho bạn bè nhé 💌');
+  const shareLink = async () => {
+    setMenu(false);
+    try {
+      await navigator.clipboard.writeText(link());
+      setToast('Đã copy link! Gửi cho bạn bè nhé 💌');
+    } catch {
+      setLinkOpen(true);
+    }
+  };
   // Phones: straight to the phone's own list of apps (Zalo, Messenger…). Computers, and apps without that list: copy.
   const invite = async () => {
     if (!navigator.share || !matchMedia('(pointer: coarse)').matches) return shareLink();
@@ -308,6 +309,16 @@ export default function Tree({ tree, giftOn, gift, wishes, isOwner, opensIn, fes
       </Scene>
 
       {isOwner && <input ref={fileRef} type="file" accept="image/*" hidden onChange={uploadGift} />}
+
+      {linkOpen && (
+        <div className="modal-backdrop" onClick={() => setLinkOpen(false)}>
+          <div className="modal" role="dialog" aria-modal="true" aria-label="Link của cây" onClick={(e) => e.stopPropagation()}>
+            <button className="icon-btn bare close" onClick={() => setLinkOpen(false)} aria-label="Đóng">✕</button>
+            <h2>Link của cây</h2>
+            <LinkBox url={link()} />
+          </div>
+        </div>
+      )}
 
       {giftOpen && gift && (
         <div className="modal-backdrop" onClick={() => setGiftOpen(false)}>

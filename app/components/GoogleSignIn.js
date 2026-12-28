@@ -38,7 +38,7 @@ export default function GoogleSignIn({ next, inApp, label = 'Đăng nhập với
       // Closing the popup is not an error worth showing.
       if (e?.code !== 'auth/popup-closed-by-user' && e?.code !== 'auth/cancelled-popup-request') {
         setError(e?.code === 'auth/popup-blocked'
-          ? 'Cửa sổ đăng nhập chưa mở được, bạn bấm lại lần nữa nhé. Nếu vẫn không được, hãy cho phép trang này mở cửa sổ bật lên (popup).'
+          ? 'Trình duyệt hoặc một tiện ích (chặn quảng cáo, chặn popup) đang chặn cửa sổ đăng nhập. Hãy cho phép trang này mở cửa sổ bật lên (popup) rồi bấm lại nhé.'
           : e?.message?.startsWith('Đăng nhập') ? e.message : 'Đăng nhập không thành công, thử lại nhé.');
       }
       setBusy(false);

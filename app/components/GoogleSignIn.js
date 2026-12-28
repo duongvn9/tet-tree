@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { googleIdToken, prepareSignIn } from '../../lib/firebase';
 import { signIn } from '../actions';
 import LinkIcon from './LinkIcon';
+import LinkBox from './LinkBox';
 
 const G = (
   <svg viewBox="0 0 48 48" aria-hidden className="g-logo">
@@ -20,7 +21,7 @@ export default function GoogleSignIn({ next, inApp, label = 'Đăng nhập với
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState(null); // null: not tried, false: refused
 
   useEffect(() => {
     try { prepareSignIn(); } catch { /* the click runs into the same error and shows it */ }
@@ -50,7 +51,7 @@ export default function GoogleSignIn({ next, inApp, label = 'Đăng nhập với
       await navigator.clipboard.writeText(location.href);
       setCopied(true);
     } catch {
-      prompt('Copy link này:', location.href);
+      setCopied(false);
     }
   };
 
@@ -60,7 +61,9 @@ export default function GoogleSignIn({ next, inApp, label = 'Đăng nhập với
         <div className="in-app">
           <p>Bạn đang mở trang trong một app chat, ở đây Google thường không cho đăng nhập.</p>
           <p>Bấm nút <b>⋯</b> ở góc màn hình rồi chọn <b>Mở bằng trình duyệt</b>, hoặc copy link và dán vào Chrome, Safari.</p>
-          <button type="button" className="btn btn-red btn-block" onClick={copyLink}>{copied ? 'Đã copy, dán vào trình duyệt nhé' : 'Copy link'} <LinkIcon /></button>
+          {copied === false
+            ? <LinkBox url={location.href} />
+            : <button type="button" className="btn btn-red btn-block" onClick={copyLink}>{copied ? 'Đã copy, dán vào trình duyệt nhé' : 'Copy link'} <LinkIcon /></button>}
         </div>
       )}
       <button type="button" className={className} onClick={go} disabled={busy}>

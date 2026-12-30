@@ -131,7 +131,7 @@ export default function CreateWizard({ initialStyle, initialName = '', tree, act
             <Carousel {...(pick
               ? { label: pick.list[pick.index].name, index: pick.index, total: pick.list.length, onMove: cycle(pick.set, pick.index, pick.list.length) }
               : {})}>
-              <Scene scene={scene.id}>
+              <Scene scene={scene.id} style={style.id}>
                 <TreeArt style={style.id} className="preview-tree" flat={step === HANG_STEP}>
                   {step === HANG_STEP && <Hangers flat items={hangItems(hang, knotsFor(spots), 0, reach)} />}
                 </TreeArt>

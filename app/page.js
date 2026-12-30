@@ -26,7 +26,7 @@ export default async function Home() {
         <h1>Tạo cây mai, cây đào ngày Tết miễn phí</h1>
         <p className="lead">Chọn cây mai hay cây đào của bạn, chia sẻ link và nhận lời chúc năm mới từ bạn bè dưới dạng món treo. Mở thư lúc giao thừa.</p>
         <div className="hero-preview">
-          <Scene scene="spring">
+          <Scene scene="spring" style="mai">
             <TreeArt style="mai" flat sizes="(max-width: 660px) 46vw, 284px" className="preview-tree">
               {SAMPLE.map(([e, top, left]) => (
                 <span key={e} className="orn static" style={{ top: `${top}%`, left: `${left}%` }}><Icon e={e} className="e" /></span>

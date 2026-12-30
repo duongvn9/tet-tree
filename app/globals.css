@@ -70,9 +70,8 @@ body:has(.wizard) .music-btn { left: auto; right: 22px; top: calc(60px + env(saf
 /* Wide screens get the landscape painting; anchored at the bottom so cropping never eats the floor. */
 @media (min-aspect-ratio: 1/1) { .scene-bg { background-image: var(--bg-wide), var(--fb, linear-gradient(#2a0b0c, #2a0b0c)); } }
 .petals { position: absolute; inset: 0; pointer-events: none; }
-/* A petal: two rounded corners; alternating peach pink and mai yellow. */
-.petals span { position: absolute; top: -12px; width: 1em; height: 0.62em; border-radius: 80% 0 80% 0; background: #ffc2d4; opacity: 0.8; animation: fall linear infinite; }
-.petals span:nth-child(3n) { background: #ffd84a; }
+/* A petal: two rounded corners. */
+.petals span { position: absolute; top: -12px; width: 1em; height: 0.62em; border-radius: 80% 0 80% 0; background: var(--petal); opacity: 0.8; animation: fall linear infinite; }
 @keyframes fall { to { transform: translate(6vw, 105svh) rotate(540deg); } }
 @media (prefers-reduced-motion: reduce) {
   .petals { display: none; }

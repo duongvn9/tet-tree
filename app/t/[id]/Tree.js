@@ -209,7 +209,7 @@ export default function Tree({ tree, giftOn, gift, wishes, isOwner, opensIn, fes
 
   return (
     <div className="tree-page">
-      <Scene scene={tree.scene}>
+      <Scene scene={tree.scene} style={tree.style}>
         <header className="topbar">
           <div className="topbar-l">
             <Link href="/" className="icon-btn glass" aria-label="Trang chủ"><Arrow dir="left" /></Link>
